@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 页脚：品牌简介 + 快速导航 + 技术栈 + 大赛信息 + 版权
 import { useI18n } from '@/i18n'
+import AppBrandIcon from './AppBrandIcon.vue'
 
 const { t } = useI18n()
 
@@ -11,10 +12,10 @@ const techStack = ['Python + FastAPI', 'PyTorch', 'EfficientNet-B0', 'Grad-CAM',
   <footer class="competition-footer">
     <div class="footer-grid">
       <div class="footer-brand">
-        <div class="footer-brand-row">
-          <span class="footer-brand-logo" aria-hidden="true"><span class="brand-eye"></span></span>
+        <router-link to="/" class="footer-brand-row" :aria-label="t('nav.brand_aria')">
+          <AppBrandIcon />
           <span class="footer-brand-name">FreshEye</span>
-        </div>
+        </router-link>
         <p class="footer-brand-desc">{{ t('footer.desc') }}</p>
       </div>
 

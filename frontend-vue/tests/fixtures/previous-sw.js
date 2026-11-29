@@ -7,6 +7,10 @@ self.addEventListener('install', (event) => {
       new URL('/private-user-image.jpg', self.registration.scope),
       new Response('fixture-only previous-cache entry', { headers: { 'Content-Type': 'image/jpeg' } })
     )
+    await cache.put(
+      new URL('/favicon.svg', self.registration.scope),
+      new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', { headers: { 'Content-Type': 'image/svg+xml' } })
+    )
     await self.skipWaiting()
   })())
 })
