@@ -31,7 +31,7 @@ const zh = {
       choose_photo: '选择照片',
       privacy: '照片会发送至 Hugging Face 上的 FreshEye 推理服务；历史记录保存在此设备。',
       privacy_details_title: '图片、缓存与设备历史如何处理',
-      privacy_details: '本页面使用浏览器 Canvas 将照片编码为 JPEG（最长边不超过 1280 像素、质量 0.9），再发送给 FreshEye Space 分析。此仓库的服务代码不会把上传原图写入应用文件；日志记录模型版本、分类、置信度、耗时和缓存状态，不记录图像字节。预测和 Grad-CAM 结果会在进程内缓存（每类最多 128 条，标称 30 分钟，惰性过期）。当前托管版本是否与此仓库一致、平台侧日志或留存规则均未核实。浏览器最多保存 50 条历史；原图缩略图最长边为 160 像素，热力图通常压缩至最长边 320 像素，压缩失败时可能保留传入图像数据。历史会保留到清空记录或清除站点数据。',
+      privacy_details: '本页面使用浏览器 Canvas 将照片编码为 JPEG（最长边不超过 1024 像素、质量 0.85），再发送给 FreshEye Space 分析。此仓库的服务代码不会把上传原图写入应用文件；日志记录模型版本、分类、置信度、耗时和缓存状态，不记录图像字节。预测和 Grad-CAM 结果会在进程内缓存（每类最多 128 条，标称 30 分钟，惰性过期）。当前托管版本是否与此仓库一致、平台侧日志或留存规则均未核实。浏览器最多保存 50 条历史；原图缩略图最长边为 160 像素，热力图通常压缩至最长边 320 像素，压缩失败时可能保留传入图像数据。历史会保留到清空记录或清除站点数据。',
       onboarding: '点击或拖拽鱼眼照片到此处',
       preview_alt: '鱼眼照片预览',
       analyze: '开始分析',
@@ -45,7 +45,7 @@ const zh = {
     camera: {
       title: '相机取景器', starting: '正在打开相机…', error: '无法访问相机，请检查浏览器权限。',
       fallback_help: '也可以使用设备文件选择器上传照片。', fallback: '选择图片',
-      flip: '切换镜头', capture: '拍摄', close: '关闭取景器', not_ready: '相机尚未准备好', capture_failed: '拍摄失败，请重试', guide: '镜头正对鱼眼，保持清晰、光线充足。圆圈仅作参考，保存的是完整画面。'
+      flip: '切换镜头', capture: '拍摄', close: '关闭取景器', not_ready: '相机尚未准备好', capture_failed: '拍摄失败，请重试', guide: '将鱼眼对准圆圈中心，保持光线均匀。拍摄会保留完整画面。'
     },
     model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: '模型版本', advanced: '高级设置', advanced_hint: '默认使用 V2', note: '原评测：V1/V2 在 MFED 为 98.88%/99.29%，在 FFE 为 81.78%/81.18%；MFED 使用图像级切分，个体独立性尚待核验。' },
     result: {
@@ -87,7 +87,13 @@ const zh = {
       warning_low: '本次分级把握较低。请正对鱼眼，在均匀光线下重拍。',
       close_warning: '关闭警告'
     },
-    quality: { intro: '拍摄提示（仅供参考，不会阻止分析）：', low_resolution: '图片分辨率较低，建议靠近鱼眼重新拍摄。', dark: '整张图片可能过暗，建议增加均匀照明。', bright: '整张图片可能过亮，建议调整光线并避免反光。' },
+    quality: {
+      intro: '拍摄提示，你仍可分析这张照片。',
+      low_resolution: '分辨率较低，建议靠近鱼眼重拍。',
+      dark: '照片偏暗，建议补充均匀光线。',
+      bright: '反光或强光可能遮住细节，建议调整光线或拍摄角度。',
+      blurry: '细节可能模糊，请对焦鱼眼并稳住相机。'
+    },
     prediction: {
       high: {
         appearance: '参考模板：角膜清澈，瞳孔清晰，表面有光泽。',
@@ -424,7 +430,7 @@ const zh = {
       { id: '1', node: 'image_upload', type: '前端', duty: '接收图像（点击 / 拖拽 / 粘贴 / 相机）' },
       { id: '2', node: 'quality_check', type: '前端', duty: '校验格式（JPG / PNG / WebP）、大小（≤25MB）' },
       { id: '3', node: 'quality_reject', type: '前端', duty: '不合格时提示原因与重拍建议' },
-      { id: '4', node: 'image_preprocess', type: '前端', duty: '大图自动压缩（1280px，质量 0.9）' },
+      { id: '4', node: 'image_preprocess', type: '前端', duty: '编码为 JPEG（最长边 1024px，质量 0.85）' },
       { id: '5', node: 'api_request', type: '前端', duty: 'FormData POST 至 /predict_with_gradcam' },
       { id: '6', node: 'model_inference', type: '后端', duty: 'FishFreshNet V1 / V2 CNN 推理并输出概率' },
       { id: '7b', node: 'mid_conf_hint', type: '前端', duty: '中置信度黄色横幅提示结合感官判断' },

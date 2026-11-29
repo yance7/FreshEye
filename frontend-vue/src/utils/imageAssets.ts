@@ -7,46 +7,99 @@ export interface PreparedImageAssets {
   qualityWarnings: ImageQualityWarning[]
 }
 
-export type ImageQualityWarning = 'low_resolution' | 'dark' | 'bright'
+export type ImageQualityWarning = 'low_resolution' | 'dark' | 'bright' | 'blurry'
 
-/** Coarse, uncalibrated capture hints; never an input validity or safety decision. */
-export function assessImageQuality(width: number, height: number, rgba?: Uint8ClampedArray): ImageQualityWarning[] {
+export const MAX_IMAGE_FILE_BYTES = 25 * 1024 * 1024
+const PREVIEW_MAX_EDGE = 1600
+const UPLOAD_MAX_EDGE = 1024
+const THUMBNAIL_MAX_EDGE = 160
+const QUALITY_SAMPLE_MAX_EDGE = 96
+const JPEG_MIME_TYPE = 'image/jpeg'
+
+type ImageRaster = ImageBitmap | HTMLCanvasElement
+type QualitySample = Pick<ImageData, 'width' | 'height' | 'data'>
+
+function boundedDimensions(width: number, height: number, maxEdge: number) {
+  const scale = Math.min(1, maxEdge / Math.max(width, height))
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale))
+  }
+}
+
+function hasSoftDetail(gray: Uint8Array, width: number, height: number): boolean {
+  if (Math.min(width, height) < 12) return false
+  const count = (width - 2) * (height - 2)
+  let gradientPixels = 0
+  let laplacianSum = 0
+  let laplacianSquares = 0
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x
+      const left = gray[i - 1]
+      const right = gray[i + 1]
+      const above = gray[i - width]
+      const below = gray[i + width]
+      const gradient = Math.abs(right - left) + Math.abs(below - above)
+      if (gradient >= 8) gradientPixels++
+      const laplacian = 4 * gray[i] - left - right - above - below
+      laplacianSum += laplacian
+      laplacianSquares += laplacian * laplacian
+    }
+  }
+  // Flat scenes give low variance even in focus. Require visible gradients first.
+  const variance = laplacianSquares / count - (laplacianSum / count) ** 2
+  return gradientPixels / count >= 0.08 && variance < 24
+}
+
+/** Advisory thresholds calibrated on fixed sharp, blurred and exposure variants. */
+export function assessImageQuality(width: number, height: number, sample?: QualitySample): ImageQualityWarning[] {
   const warnings: ImageQualityWarning[] = []
   if (Math.min(width, height) < 224) warnings.push('low_resolution')
-  if (rgba && rgba.length >= 4) {
-    let total = 0
-    let count = 0
-    for (let i = 0; i + 3 < rgba.length; i += 4) {
-      total += 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]
-      count++
-    }
-    const mean = total / count
-    if (mean < 20) warnings.push('dark')
-    else if (mean > 245) warnings.push('bright')
+  if (!sample?.data.length) return warnings
+
+  const { data, width: sampleWidth, height: sampleHeight } = sample
+  const gray = new Uint8Array(sampleWidth * sampleHeight)
+  let total = 0
+  let clipped = 0
+  for (let i = 0; i < gray.length; i++) {
+    const offset = i * 4
+    const light = Math.round(0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2])
+    gray[i] = light
+    total += light
+    if (light >= 250) clipped++
   }
+  const mean = total / gray.length
+  if (mean < 20) warnings.push('dark')
+  else if (mean > 245 || clipped / gray.length >= 0.12) warnings.push('bright')
+  else if (warnings.length === 0 && hasSoftDetail(gray, sampleWidth, sampleHeight)) warnings.push('blurry')
   return warnings
 }
 
-function sampleQuality(bitmap: ImageBitmap): ImageQualityWarning[] {
+function sampleQuality(source: ImageRaster): ImageQualityWarning[] {
+  let sample: ImageData | undefined
   try {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 32
+    const { width, height } = boundedDimensions(source.width, source.height, QUALITY_SAMPLE_MAX_EDGE)
+    canvas.width = width
+    canvas.height = height
     const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) return assessImageQuality(bitmap.width, bitmap.height)
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, 32, 32)
-    context.drawImage(bitmap, 0, 0, 32, 32)
-    return assessImageQuality(bitmap.width, bitmap.height, context.getImageData(0, 0, 32, 32).data)
+    if (context) {
+      context.imageSmoothingQuality = 'high'
+      context.fillStyle = '#fff'
+      context.fillRect(0, 0, width, height)
+      context.drawImage(source, 0, 0, width, height)
+      sample = context.getImageData(0, 0, width, height)
+    }
   } catch {
-    return assessImageQuality(bitmap.width, bitmap.height)
+    // A browser can deny pixel readback while still allowing JPEG encoding.
   }
+  return assessImageQuality(source.width, source.height, sample)
 }
 
-function renderBlob(source: ImageBitmap, maxSize: number, quality: number): Promise<Blob> {
+function renderJpeg(source: ImageRaster, maxEdge: number, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    const scale = Math.min(1, maxSize / Math.max(source.width, source.height))
-    const width = Math.max(1, Math.round(source.width * scale))
-    const height = Math.max(1, Math.round(source.height * scale))
+    const { width, height } = boundedDimensions(source.width, source.height, maxEdge)
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -59,32 +112,39 @@ function renderBlob(source: ImageBitmap, maxSize: number, quality: number): Prom
     context.fillRect(0, 0, width, height)
     context.drawImage(source, 0, 0, width, height)
     canvas.toBlob((blob) => {
-      if (blob) resolve(blob)
-      else reject(new Error('Image encoding failed'))
-    }, 'image/jpeg', quality)
+      if (!blob?.size || blob.size > MAX_IMAGE_FILE_BYTES || blob.type !== JPEG_MIME_TYPE) {
+        reject(new Error('Image encoding failed'))
+        return
+      }
+      resolve(blob)
+    }, JPEG_MIME_TYPE, quality)
   })
 }
 
-/** Decode once, then derive all browser-facing image assets from the bitmap. */
-export async function prepareImageAssets(file: File): Promise<PreparedImageAssets> {
-  const bitmap = await createImageBitmap(file)
+/** Decode files once and use camera frames directly, applying the same encoders to both. */
+export async function prepareImageAssets(input: File | HTMLCanvasElement): Promise<PreparedImageAssets> {
+  const source = input instanceof File
+    ? await createImageBitmap(input, { imageOrientation: 'from-image' })
+    : input
   try {
-    const qualityWarnings = sampleQuality(bitmap)
+    const { width, height } = source
+    if (!width || !height) throw new Error('Image has no pixels')
+    const qualityWarnings = sampleQuality(source)
     const [preview, upload, thumbnail] = await Promise.all([
-      renderBlob(bitmap, 1600, 0.88),
-      renderBlob(bitmap, 1280, 0.9),
-      renderBlob(bitmap, 160, 0.7)
+      renderJpeg(source, PREVIEW_MAX_EDGE, 0.88),
+      renderJpeg(source, UPLOAD_MAX_EDGE, 0.85),
+      renderJpeg(source, THUMBNAIL_MAX_EDGE, 0.7)
     ])
     return {
       preview,
       upload,
       thumbnail,
-      width: bitmap.width,
-      height: bitmap.height,
+      width,
+      height,
       qualityWarnings
     }
   } finally {
-    bitmap.close()
+    if ('close' in source) source.close()
   }
 }
 

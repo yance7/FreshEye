@@ -162,8 +162,42 @@ describe('HomeView interaction lifecycle', () => {
     Object.defineProperty(input.element, 'files', { configurable: true, value: [testFile('replacement.jpg')] })
     await input.trigger('change')
     expect(wrapper.find('.preview-actions .btn:not(.alt)').attributes('disabled')).toBeDefined()
-    complete({ width: 100, height: 100, close: vi.fn() } as unknown as ImageBitmap)
+    expect(wrapper.find('[data-testid="image-quality"]').exists()).toBe(false)
+    complete({ width: 640, height: 480, close: vi.fn() } as unknown as ImageBitmap)
     await settle()
+    expect(wrapper.find('[data-testid="image-quality"]').exists()).toBe(false)
+  })
+
+  it('ignores a sample fetch that finishes after a newer file selection', async () => {
+    let resolveSample!: (response: Pick<Response, 'ok' | 'blob'>) => void
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Pick<Response, 'ok' | 'blob'>>((resolve) => {
+      resolveSample = resolve
+    })))
+    const wrapper = mountHome()
+
+    await wrapper.get('.sample-thumb').trigger('click')
+    await chooseFile(wrapper, testFile('latest.jpg'))
+    resolveSample({ ok: true, blob: async () => new Blob(['sample'], { type: 'image/webp' }) })
+    await settle()
+
+    expect(wrapper.get('#preview-card').text()).toContain('latest.jpg')
+    expect(createImageBitmap).toHaveBeenCalledOnce()
+  })
+
+  it('submits the same prepared JPEG object when retrying a non-JPEG photo', async () => {
+    apiMocks.callPredictApi.mockRejectedValue(new Error('offline'))
+    const wrapper = mountHome()
+    await chooseFile(wrapper, new File(['fish-eye'], 'photo.webp', { type: 'image/webp' }))
+    expect(apiMocks.callPredictApi).not.toHaveBeenCalled()
+
+    await clickAnalyze(wrapper)
+    await settle()
+    await clickAnalyze(wrapper)
+    await settle()
+
+    const [first, second] = apiMocks.callPredictApi.mock.calls.map(([file]) => file)
+    expect(first).toMatchObject({ name: 'photo.jpg', type: 'image/jpeg' })
+    expect(second).toBe(first)
   })
 
   it('cancels an in-flight analysis while keeping the chosen image', async () => {

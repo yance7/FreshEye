@@ -112,7 +112,7 @@ The frontend uses Vue 3, TypeScript, Vue Router, and a small shared i18n runtime
 image_upload (click / drag / paste / camera)
   -> format_validation (JPG/PNG/WebP, max 25MB)
   -> quality_reject (unsupported format / oversize -> retry)
-  -> image_preprocess (auto-compress large images, max 1280px)
+  -> image_preprocess (JPEG at quality 0.85, max 1024px)
   -> api_request (POST /predict_with_gradcam?model_version=v1|v2)
   -> cnn_classification (FishFreshNetV1/V2 inference -> 3-class probabilities)
   -> confidence_display (>= 80% high / 60-80% mid / < 60% low + retake prompt)
@@ -224,7 +224,7 @@ MIT License — see [LICENSE](LICENSE).
 图片上传（点击 / 拖拽 / 粘贴 / 拍照）
   -> 格式校验（JPG/PNG/WebP，最大 25MB）
   -> 不合格提示（格式不支持 / 文件过大 -> 重新上传）
-  -> 图像预处理（大图自动压缩，最长边 1280px）
+  -> 图像预处理（JPEG 质量 0.85，最长边 1024px）
   -> API 请求（POST /predict_with_gradcam?model_version=v1|v2）
   -> CNN 分类（FishFreshNetV1/V2 推理 -> 三分类概率）
   -> 置信度展示（>= 80% 高 / 60-80% 中 / < 60% 低 + 重拍提示）

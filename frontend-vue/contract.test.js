@@ -245,9 +245,10 @@ test('camera viewfinder exposes a circular fish-eye guide and safe lifecycle hoo
   assert.match(camera, /camera-guide-ring/);
   assert.match(camera, /requestGeneration/);
   assert.match(camera, /camera\.guide/);
-  assert.match(camera, /camera-viewfinder::before/);
+  assert.match(camera, /\.camera-guide\s*\{[^}]*pointer-events:\s*none/);
   assert.match(camera, /getTracks\(\)\.forEach/);
-  assert.match(camera, /new File\(\[blob\], 'fresheye-camera\.jpg'/);
+  assert.match(camera, /emit\('capture', frame\)/);
+  assert.doesNotMatch(camera, /\.toBlob\(/);
 });
 
 test('motion policy and navigation focus respond to live device capabilities', () => {
@@ -304,8 +305,7 @@ test('responsive contract covers safe viewports, touch targets, and short landsc
   assert.match(global, /\.select-field__native[\s\S]*min-height:\s*44px/);
   assert.match(global, /\.nav-toggle[\s\S]*min-height:\s*44px/);
   assert.match(responsive, /@media \(max-height:\s*520px\) and \(orientation:\s*landscape\)[\s\S]*\.app-dialog-overlay[\s\S]*place-items:\s*start center/);
-  assert.match(camera, /@media \(max-height:\s*520px\) and \(orientation:\s*landscape\)[\s\S]*\.camera-dialog-shell[\s\S]*margin-block:\s*8px/);
-  assert.match(camera, /@media \(max-width:\s*480px\)[\s\S]*\.camera-actions\s*>\s*\*\s*\{\s*flex:\s*1 1 100%/);
+  assert.match(camera, /\.camera-actions\s*\{[^}]*padding-bottom:\s*env\(safe-area-inset-bottom,\s*0px\)/);
   assert.match(global, /button:disabled[\s\S]*cursor:\s*not-allowed/);
   assert.doesNotMatch(responsive, /\.app-dialog-surface\s*\{[^}]*height:\s*\d+px/);
 });
