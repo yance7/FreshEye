@@ -179,7 +179,7 @@ const en = {
       button: 'OK', close: 'Close confidence notice'
     },
     scan: { connecting: 'Connecting to AI service', starting: 'Service ready · preparing analysis', analyzing: 'Analyzing fish-eye features', heatmap: 'Generating Grad-CAM heatmap', done: 'Analysis complete', waiting: 'Waiting for the analysis response; waking the service may take longer.', waking: 'Trying to wake the cloud service…' },
-    status: { checking: 'Checking model status', online: 'AI service online', offline: 'AI service temporarily offline', waking: 'The cloud service is starting.', unreachable: 'The cloud service is unreachable. You can still try.', model_on_demand: 'The selected model loads on first use.', model_loading: 'The selected model is loading.', model_ready: 'Selected model is ready.', model_unavailable: 'Selected model is unavailable; switch models or retry later.', model_unknown: 'Selected model status is unknown; you can still try.', refresh: 'Refresh status' },
+    status: { checking: 'Checking model status', online: 'AI service online', offline: 'AI service temporarily offline', waking: 'The cloud service is starting.', unreachable: 'The cloud service is unreachable. You can still try.', model_on_demand: 'The selected model loads on first use.', model_loading: 'The selected model is loading.', model_ready: 'Model ready', model_unavailable: 'Selected model is unavailable; switch models or retry later.', model_unknown: 'Selected model status is unknown; you can still try.', refresh: 'Refresh status', refreshing: 'Refreshing…' },
     rel_time: { now: 'just now', min_ago: 'm ago', hr_ago: 'h ago', day_ago: 'd ago' },
     detail: {
       appearance_items: {
