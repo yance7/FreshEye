@@ -319,13 +319,11 @@ const en = {
     eyebrow: 'About FreshEye',
     title: 'Tech Details & Journey',
     subtitle: 'FishFreshNetV1/V2 architecture, Grad-CAM interpretability, journey and social value.',
-    kicker_evidence: 'Evidence card',
     kicker_why_eye: 'Why fish eye',
-    kicker_trae: 'Built with TRAE',
     snapshot_label: 'FreshEye / Project snapshot',
     toc_title: 'On this page',
     toc_items: [
-      { id: 'evidence-card', label: '01 Project snapshot' },
+      { id: 'evidence-card', label: 'Overview' },
       { id: 'project-architecture', label: '02 Architecture' },
       { id: 'pain-points', label: '03 Pain points & solution' },
       { id: 'why-fish-eye', label: '04 Why the fish eye' },
@@ -336,7 +334,7 @@ const en = {
       { id: 'journey', label: '09 Project journey' },
       { id: 'social-value', label: '10 Social value' }
     ],
-    evidence_title: 'Start with verifiable facts',
+    evidence_title: 'Overview',
     evidence_heading: 'A runnable, explainable visual-assessment tool with clear boundaries',
     evidence_link: 'View Model Card',
     capabilities: 'Implemented capabilities',
@@ -442,14 +440,6 @@ const en = {
       { id: '11', node: 'rec_match', type: 'Frontend', duty: 'Match five categories of handling guidance' },
       { id: '12', node: 'visualization', type: 'Frontend', duty: 'Render gauge, probability bars, heatmap, and report tabs' },
       { id: '13', node: 'export_log', type: 'Frontend', duty: 'Export the PDF report and save local history' }
-    ],
-    trae_title: 'How TRAE helped build FreshEye',
-    trae_intro: 'TRAE bridges the research demo and the runnable product: it decomposes requirements, moves implementation forward, locates issues, and tightens the experience from feedback.',
-    trae_workflow: [
-      { icon: '01', title: 'Requirement breakdown', text: 'Turn model capability into user-facing modules: upload, inference, results, history, PDF reports, and mobile behavior.' },
-      { icon: '02', title: 'Collaborative development', text: 'Support the multi-page frontend, FastAPI integration, Grad-CAM presentation, and PWA behavior.' },
-      { icon: '03', title: 'Debug', text: 'Investigate real issues around network failures, Service Worker cache, responsive layout, image formats, and PDF printing.' },
-      { icon: '04', title: 'Product iteration', text: 'Use testing and review feedback to align result hierarchy, confidence boundaries, Model Card copy, and product claims.' }
     ],
     arch_title: 'Architecture',
     pain_title: 'Pain Points vs Solutions',
