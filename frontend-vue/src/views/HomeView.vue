@@ -63,6 +63,7 @@ const ACCEPT_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 
 // ============ 分析状态 ============
 const analyzing = ref(false)
+const wakingForAnalysis = ref(false)
 const errorMsg = ref<string>('')
 const lastResult = ref<PredictionResult | null>(null)
 const lastHeatmap = ref<string>('')
@@ -72,8 +73,12 @@ const lastDuration = ref<number>(0)
 const lastTimestamp = ref<string>('')
 const lastProvenance = ref<RequestProvenance | undefined>()
 const lastImageOrigin = ref<'current' | 'history'>('current')
-const apiHealthy = ref<boolean | null>(null)
 const serviceReadiness = ref<ServiceReadiness | null>(null)
+const apiHealthy = computed(() => serviceReadiness.value?.online ?? null)
+const readinessBusy = ref(false)
+const readinessLifetime = new AbortController()
+let readinessRequest: Promise<void> | null = null
+let readinessRevision = 0
 const showLowConfidenceModal = ref(false)
 const showMidWarning = ref(true)
 const showLowWarning = ref(true)
@@ -200,6 +205,7 @@ function cancelAnalysis(): void {
   analysisAbortController?.abort()
   analysisAbortController = null
   analyzing.value = false
+  wakingForAnalysis.value = false
 }
 
 function resetPreparedFile(message = ''): void {
@@ -398,7 +404,7 @@ async function loadSample(src: string): Promise<void> {
 }
 
 // ============ 分析 ============
-const scanLabel = computed(() => t('home.scan.waiting'))
+const scanLabel = computed(() => t(wakingForAnalysis.value ? 'home.scan.waking' : 'home.scan.waiting'))
 
 async function analyze(): Promise<void> {
   if (preparingFile.value) return
@@ -424,7 +430,18 @@ async function analyze(): Promise<void> {
   showLowWarning.value = true
   const start = performance.now()
   try {
-    const { prediction, heatmap_image, provenance } = await callPredictApi(sourceUploadFile, sourceModel, controller.signal)
+    const { prediction, heatmap_image, provenance } = await callPredictApi(sourceUploadFile, sourceModel, controller.signal, {
+      initialReadiness: serviceReadiness.value,
+      onWaking: (waking) => {
+        if (request === analysisGeneration) wakingForAnalysis.value = waking
+      },
+      onReadiness: (status) => {
+        if (request === analysisGeneration) {
+          readinessRevision += 1
+          serviceReadiness.value = status
+        }
+      }
+    })
     if (request !== analysisGeneration || controller.signal.aborted || sourceFile !== selectedFile.value || sourceUploadFile !== uploadFile.value) return
     const duration = Math.round(performance.now() - start)
     lastResult.value = prediction
@@ -448,7 +465,7 @@ async function analyze(): Promise<void> {
         ? t('home.confidence_warn.low')
         : lvl === 'mid' ? t('home.confidence_warn.mid') : t('home.confidence_warn.high'))
   } catch (err) {
-    if (request !== analysisGeneration || controller.signal.aborted) return
+    if (request !== analysisGeneration || controller.signal.aborted || (err instanceof ApiError && err.code === 'cancelled')) return
     if (err instanceof ApiError) {
       errorMsg.value = t(`home.errors.${err.code}`)
     } else {
@@ -458,6 +475,7 @@ async function analyze(): Promise<void> {
   } finally {
     if (request === analysisGeneration) {
       analyzing.value = false
+      wakingForAnalysis.value = false
       if (analysisAbortController === controller) analysisAbortController = null
     }
   }
@@ -654,16 +672,34 @@ const fileInfo = computed(() => {
 const healthLabel = computed(() => apiHealthy.value === null
   ? t('home.status.checking')
   : apiHealthy.value ? t('home.status.online') : t('home.status.offline'))
-const modelReadinessLabel = computed(() => {
-  if (!serviceReadiness.value) return t('home.status.checking')
-  if (!serviceReadiness.value.online) return t('home.status.waking')
-  return t(`home.status.model_${serviceReadiness.value[modelVersion.value]}`)
+const modelReadinessState = computed(() => {
+  const status = serviceReadiness.value
+  if (wakingForAnalysis.value || status?.waking) return 'waking'
+  if (!status) return 'checking'
+  if (!status.online) return 'unreachable'
+  return status[modelVersion.value]
 })
 
-async function refreshReadiness(): Promise<void> {
-  const status = await checkModelReadiness()
-  serviceReadiness.value = status
-  apiHealthy.value = status.online
+const modelReadinessLabel = computed(() => {
+  const state = modelReadinessState.value
+  const key = state === 'checking' || state === 'waking' || state === 'unreachable'
+    ? state : `model_${state}`
+  return t(`home.status.${key}`)
+})
+
+function refreshReadiness(): Promise<void> {
+  if (readinessRequest) return readinessRequest
+  readinessBusy.value = true
+  const revision = ++readinessRevision
+  readinessRequest = checkModelReadiness(readinessLifetime.signal)
+    .then(status => {
+      if (!readinessLifetime.signal.aborted && revision === readinessRevision) serviceReadiness.value = status
+    })
+    .finally(() => {
+      readinessRequest = null
+      if (!readinessLifetime.signal.aborted) readinessBusy.value = false
+    })
+  return readinessRequest
 }
 
 // ============ 相对时间 ============
@@ -917,6 +953,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  readinessLifetime.abort()
   fileGeneration += 1
   cancelAnalysis()
   syncMouseTracking(false)
@@ -1081,7 +1118,7 @@ function closeLowConfidenceModal(): void {
       <h2 id="upload-title" class="section-title">{{ t('home.upload.title') }}</h2>
       <span class="section-hint">{{ t('home.upload.section_hint') }}</span>
     </div>
-    <p data-testid="model-readiness" role="status">{{ modelReadinessLabel }} <button type="button" @click="refreshReadiness">{{ t('home.status.refresh') }}</button></p>
+    <p data-testid="model-readiness" role="status">{{ modelReadinessLabel }} <button type="button" :disabled="readinessBusy" @click="refreshReadiness">{{ t('home.status.refresh') }}</button></p>
 
     <details class="advanced-settings">
       <summary><span>{{ t('home.model.advanced') }}</span> <span class="advanced-settings-hint">{{ t('home.model.advanced_hint') }}</span></summary>

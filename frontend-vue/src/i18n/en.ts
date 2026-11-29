@@ -155,6 +155,7 @@ const en = {
       timeout: 'The request timed out. Try again.',
       network: 'Network error. Check your connection and try again.',
       server: 'AI service unavailable',
+      queue_busy: 'The inference queue is busy. Try again shortly.',
       unavailable: 'Model service temporarily unavailable',
       rate_limit: 'Too many requests. Please try again later.',
       format: 'Unsupported format',
@@ -177,8 +178,8 @@ const en = {
       retry: 'Retake photo', view_anyway: 'View result anyway',
       button: 'OK', close: 'Close confidence notice'
     },
-    scan: { connecting: 'Connecting to AI service', starting: 'Service ready · preparing analysis', analyzing: 'Analyzing fish-eye features', heatmap: 'Generating Grad-CAM heatmap', done: 'Analysis complete', waiting: 'Waiting for the analysis response; waking the service may take longer.' },
-    status: { checking: 'Checking model status', online: 'AI service online', offline: 'AI service temporarily offline', waking: 'Service is unreachable and may be waking; you can still try.', model_ready: 'Selected model is ready.', model_unavailable: 'Selected model is unavailable; switch models or retry later.', model_unknown: 'Selected model status is unknown; you can still try.', refresh: 'Refresh status' },
+    scan: { connecting: 'Connecting to AI service', starting: 'Service ready · preparing analysis', analyzing: 'Analyzing fish-eye features', heatmap: 'Generating Grad-CAM heatmap', done: 'Analysis complete', waiting: 'Waiting for the analysis response; waking the service may take longer.', waking: 'Trying to wake the cloud service…' },
+    status: { checking: 'Checking model status', online: 'AI service online', offline: 'AI service temporarily offline', waking: 'The cloud service is starting.', unreachable: 'The cloud service is unreachable. You can still try.', model_on_demand: 'The selected model loads on first use.', model_loading: 'The selected model is loading.', model_ready: 'Selected model is ready.', model_unavailable: 'Selected model is unavailable; switch models or retry later.', model_unknown: 'Selected model status is unknown; you can still try.', refresh: 'Refresh status' },
     rel_time: { now: 'just now', min_ago: 'm ago', hr_ago: 'h ago', day_ago: 'd ago' },
     detail: {
       appearance_items: {

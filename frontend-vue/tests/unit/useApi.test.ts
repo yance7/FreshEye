@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useApi } from '@/composables/useApi'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('prediction API adapter', () => {
   it('captures request time and response provenance without inventing old-service metadata', async () => {
@@ -67,7 +70,7 @@ describe('prediction API adapter', () => {
     })
   })
 
-  it('bridges a caller abort into the request timeout contract', async () => {
+  it('distinguishes caller cancellation from timeout', async () => {
     const external = new AbortController()
     vi.stubGlobal('fetch', vi.fn((_: RequestInfo | URL, init?: RequestInit) => new Promise<never>((_, reject) => {
       init?.signal?.addEventListener('abort', () => {
@@ -82,6 +85,121 @@ describe('prediction API adapter', () => {
     )
     external.abort()
 
-    await expect(request).rejects.toMatchObject({ name: 'ApiError', code: 'timeout' })
+    await expect(request).rejects.toMatchObject({ name: 'ApiError', code: 'cancelled' })
+  })
+})
+
+describe('cloud startup recovery', () => {
+  const upload = new File(['prepared JPEG'], 'fish-eye.jpg', { type: 'image/jpeg' })
+  const response = () => Response.json({ prediction: {
+    freshness_label: 0, confidence_score: 0.9, all_probabilities: [0.9, 0.08, 0.02]
+  } })
+  const offline = { online: false, v1: 'unknown', v2: 'unknown' } as const
+  const ready = { online: true, v1: 'on_demand', v2: 'ready' } as const
+  const gateway = () => new Response('gateway warming', { status: 503 })
+  const failed = (failure: string, status = 503) => new Response('', { status, headers: { 'X-FreshEye-Error': failure } })
+  const health = () => Response.json({ models: { v1: { status: 'on_demand' }, v2: { status: 'ready' } }, v1_loaded: false })
+
+  it('parses new model states and ignores invalid legacy flags', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ models: { v1: { status: 'loading' }, v2: { status: 'ready' } }, v1_loaded: false }))
+      .mockResolvedValueOnce(Response.json({ v1_loaded: true, v2_loaded: false }))
+      .mockResolvedValueOnce(Response.json({ status: 'ok', v1_loaded: 'true' }))
+      .mockResolvedValueOnce(new Response('<html>loading</html>')))
+    const api = useApi()
+    await expect(api.checkModelReadiness()).resolves.toEqual({ online: true, v1: 'loading', v2: 'ready' })
+    await expect(api.checkModelReadiness()).resolves.toEqual({ online: true, v1: 'ready', v2: 'unavailable' })
+    await expect(api.checkModelReadiness()).resolves.toEqual({ online: true, v1: 'unknown', v2: 'unknown' })
+    await expect(api.checkModelReadiness()).resolves.toEqual(offline)
+  })
+
+  it('probes for readiness and retries the same prepared image just once after startup', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(gateway())
+      .mockResolvedValueOnce(gateway())
+      .mockResolvedValueOnce(health())
+      .mockResolvedValueOnce(response())
+    vi.stubGlobal('fetch', fetchMock)
+    const onWaking = vi.fn()
+    const result = useApi().callPredictApi(upload, 'v2', undefined, { initialReadiness: offline, onWaking })
+    const resolved = expect(result).resolves.toMatchObject({ prediction: { confidence_score: 0.9 } })
+    await vi.runAllTimersAsync()
+    await resolved
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(posts).toHaveLength(2)
+    expect(posts.map(([url, init]) => [url, init.body.get('file')])).toEqual([
+      [expect.stringContaining('model_version=v2'), upload], [expect.stringContaining('model_version=v2'), upload]
+    ])
+    expect(onWaking.mock.calls).toEqual([[true], [false]])
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'GET').every(([, init]) => init.cache === 'no-store')).toBe(true)
+  })
+
+  it('bounds retries when the cloud stays unavailable', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(gateway()))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = useApi().callPredictApi(upload, 'v2', undefined, { initialReadiness: offline })
+    const rejected = expect(result).rejects.toMatchObject({ code: 'unavailable' })
+    await vi.runAllTimersAsync()
+    await rejected
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(5)
+  })
+
+  it.each([['model_unavailable', 503, 'unavailable'], ['queue_busy', 503, 'queue_busy'], ['rate_limited', 429, 'rate_limit'],
+    ['format_error', 400, 'format'], ['size_error', 413, 'size']])('does not resend a %s error', async (reason, status, code) => {
+    const fetchMock = vi.fn().mockResolvedValue(failed(reason, status))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(useApi().callPredictApi(upload, 'v2', undefined, { initialReadiness: offline })).rejects.toMatchObject({ code })
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('uses the startup budget after a cold timeout and never resends a second failure', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockImplementationOnce((_: RequestInfo | URL, init?: RequestInit) => new Promise<never>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+      }))
+      .mockResolvedValueOnce(health())
+      .mockResolvedValueOnce(gateway())
+    vi.stubGlobal('fetch', fetchMock)
+    const onWaking = vi.fn()
+    const result = useApi().callPredictApi(upload, 'v2', undefined, { initialReadiness: offline, onWaking })
+    const rejected = expect(result).rejects.toMatchObject({ code: 'unavailable' })
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    await vi.runAllTimersAsync()
+    await rejected
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET', 'POST'])
+    expect(onWaking.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('leaves an online timeout for manual retry', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn((_: RequestInfo | URL, init?: RequestInit) => new Promise<never>((_, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onWaking = vi.fn()
+    const result = useApi().callPredictApi(upload, 'v2', undefined, { initialReadiness: ready, onWaking })
+    const rejected = expect(result).rejects.toMatchObject({ code: 'timeout' })
+    await vi.runAllTimersAsync()
+    await rejected
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(onWaking).not.toHaveBeenCalled()
+  })
+
+  it('does not resend after cancelling while waiting for the cloud', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(gateway()))
+    vi.stubGlobal('fetch', fetchMock)
+    const cancel = new AbortController()
+    const onWaking = vi.fn(waking => { if (waking) cancel.abort() })
+    const result = useApi().callPredictApi(upload, 'v2', cancel.signal, { initialReadiness: offline, onWaking })
+    const rejected = expect(result).rejects.toMatchObject({ code: 'cancelled' })
+    await vi.runAllTimersAsync()
+    await rejected
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
   })
 })

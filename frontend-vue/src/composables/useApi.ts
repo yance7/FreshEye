@@ -6,10 +6,13 @@ import { hasPredictionScores, normalizePrediction } from '@/utils/prediction'
 
 /** 自定义 API 错误，附带可读的错误码便于上层 i18n 提示 */
 export class ApiError extends Error {
-  code: 'timeout' | 'network' | 'server' | 'format' | 'size' | 'rate_limit' | 'unavailable'
-  constructor(code: ApiError['code'], message: string) {
+  readonly code: 'timeout' | 'cancelled' | 'network' | 'server' | 'format' | 'size' | 'rate_limit' | 'unavailable' | 'queue_busy'
+  readonly retryHint?: 'gateway' | 'timeout'
+
+  constructor(code: ApiError['code'], message: string, retryHint?: ApiError['retryHint']) {
     super(message)
     this.code = code
+    this.retryHint = retryHint
     this.name = 'ApiError'
   }
 }
@@ -28,7 +31,12 @@ function createTimeoutController(timeout = API_TIMEOUT): {
 async function handleResponse(res: Response): Promise<unknown> {
   if (res.status === 413) throw new ApiError('size', '图片过大')
   if (res.status === 429) throw new ApiError('rate_limit', '请求过于频繁')
-  if (res.status === 503) throw new ApiError('unavailable', '模型服务暂时不可用')
+  if ([502, 503, 504].includes(res.status)) {
+    const reason = res.headers?.get('X-FreshEye-Error')
+    if (reason === 'queue_busy') throw new ApiError('queue_busy', '模型推理队列繁忙')
+    const retryHint = !reason || reason === 'cold_start' ? 'gateway' : undefined
+    throw new ApiError('unavailable', '模型服务暂时不可用', retryHint)
+  }
   if (res.status === 400 || res.status === 415 || res.status === 422) {
     throw new ApiError('format', '图片格式或识别模式不支持')
   }
@@ -47,46 +55,80 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {}
 }
 
-export type ModelReadiness = 'ready' | 'unavailable' | 'unknown'
-export interface ServiceReadiness { online: boolean; v1: ModelReadiness; v2: ModelReadiness }
+export type ModelReadiness = 'ready' | 'on_demand' | 'loading' | 'unavailable' | 'unknown'
+export interface ServiceReadiness {
+  online: boolean
+  v1: ModelReadiness
+  v2: ModelReadiness
+  waking?: true
+}
 
-/** 健康检查：探测 AI 服务是否在线 */
+interface StartupRecovery {
+  initialReadiness: ServiceReadiness | null
+  onWaking?: (waking: boolean) => void
+  onReadiness?: (readiness: ServiceReadiness) => void
+}
+
+const HEALTH_TIMEOUT = 5000
+const STARTUP_BUDGET = 75_000
+const WAKE_DELAYS = [600, 1400, 3000] as const
+const UNKNOWN_READINESS = { online: false, v1: 'unknown', v2: 'unknown' } as const
+
+function ensureActive(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new ApiError('cancelled', '已取消分析')
+}
+
+function waitForWake(delay: number, signal?: AbortSignal): Promise<void> {
+  ensureActive(signal)
+  return new Promise((resolve, reject) => {
+    const abort = (): void => {
+      window.clearTimeout(timer)
+      reject(new ApiError('cancelled', '已取消分析'))
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }, delay)
+    signal?.addEventListener('abort', abort, { once: true })
+  })
+}
+
 export function useApi() {
-  async function checkModelReadiness(): Promise<ServiceReadiness> {
-    const unknown: ServiceReadiness = { online: false, v1: 'unknown', v2: 'unknown' }
-    const { controller, timer } = createTimeoutController(8000)
+  async function checkModelReadiness(signal?: AbortSignal, timeout = HEALTH_TIMEOUT): Promise<ServiceReadiness> {
+    if (signal?.aborted) return UNKNOWN_READINESS
+    const { controller, timer } = createTimeoutController(timeout)
+    const cancel = () => controller.abort()
+    signal?.addEventListener('abort', cancel, { once: true })
     try {
-      const res = await fetch(`${API_BASE_URL}/health`, { method: 'GET', signal: controller.signal })
-      if (!res.ok) return unknown
+      const res = await fetch(`${API_BASE_URL}/health`, {
+        method: 'GET', cache: 'no-store', signal: controller.signal
+      })
+      if (!res.ok) {
+        if (res.status === 503 && !res.headers?.get('X-FreshEye-Error')) {
+          return { ...UNKNOWN_READINESS, waking: true }
+        }
+        return UNKNOWN_READINESS
+      }
       const data = asRecord(await res.json())
+      if (!Object.keys(data).length) return UNKNOWN_READINESS
       const models = asRecord(data.models)
       const modelStatus = (name: 'v1' | 'v2'): ModelReadiness => {
         const status = asRecord(models[name]).status
-        if (status === 'ready' || status === 'unavailable') return status
+        if (status === 'ready' || status === 'on_demand' || status === 'loading' || status === 'unavailable') return status
         const legacy = data[`${name}_loaded`]
         return legacy === true ? 'ready' : legacy === false ? 'unavailable' : 'unknown'
       }
       return { online: true, v1: modelStatus('v1'), v2: modelStatus('v2') }
     } catch {
-      return unknown
+      return UNKNOWN_READINESS
     } finally {
+      signal?.removeEventListener('abort', cancel)
       window.clearTimeout(timer)
     }
   }
-  /** 检查 API 健康状态，返回布尔值 */
+
   async function checkApiHealth(): Promise<boolean> {
-    const { controller, timer } = createTimeoutController(8000)
-    try {
-      const res = await fetch(`${API_BASE_URL}/health`, {
-        method: 'GET',
-        signal: controller.signal
-      })
-      return res.ok
-    } catch {
-      return false
-    } finally {
-      window.clearTimeout(timer)
-    }
+    return (await checkModelReadiness()).online
   }
 
   /**
@@ -95,15 +137,16 @@ export function useApi() {
    * @param modelVersion 模型版本：'v1' 经典版 / 'v2' 高精度版
    * @returns { prediction, heatmap_image }
    */
-  async function callPredictApi(
+  async function predictOnce(
     file: File,
     modelVersion: 'v1' | 'v2' = 'v2',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    timeout = API_TIMEOUT
   ): Promise<GradCAMResult> {
-    const { controller, timer } = createTimeoutController()
+    ensureActive(signal)
+    const { controller, timer } = createTimeoutController(timeout)
     const abortFromCaller = (): void => controller.abort()
-    if (signal?.aborted) controller.abort()
-    else signal?.addEventListener('abort', abortFromCaller, { once: true })
+    signal?.addEventListener('abort', abortFromCaller, { once: true })
     try {
       const formData = new FormData()
       formData.append('file', file)
@@ -142,14 +185,60 @@ export function useApi() {
         weightsSha256: /^[a-f0-9]{64}$/i.test(hash) ? hash : ''
       } }
     } catch (err) {
+      ensureActive(signal)
       if (err instanceof ApiError) throw err
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new ApiError('timeout', '请求超时，请重试')
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        throw new ApiError('timeout', '请求超时，请重试', 'timeout')
       }
       throw new ApiError('network', '网络错误，请检查连接')
     } finally {
       signal?.removeEventListener('abort', abortFromCaller)
       window.clearTimeout(timer)
+    }
+  }
+
+  async function callPredictApi(
+    file: File,
+    model: 'v1' | 'v2' = 'v2',
+    signal?: AbortSignal,
+    recovery?: StartupRecovery
+  ): Promise<GradCAMResult> {
+    const started = Date.now()
+    const previous = recovery?.initialReadiness
+    try {
+      return await predictOnce(file, model, signal, previous?.online === false ? 15_000 : API_TIMEOUT)
+    } catch (error) {
+      if (!recovery || !(error instanceof ApiError) || !error.retryHint || previous?.[model] === 'unavailable') throw error
+      if (error.retryHint === 'timeout' && previous?.online) throw error
+
+      const remaining = () => STARTUP_BUDGET - (Date.now() - started)
+      const probe = async () => {
+        ensureActive(signal)
+        const status = await checkModelReadiness(signal, Math.min(HEALTH_TIMEOUT, remaining()))
+        ensureActive(signal)
+        recovery.onReadiness?.(status)
+        return status
+      }
+      if (remaining() <= 0) throw error
+      let status = await probe()
+      const wasOffline = previous?.online === false || !status.online
+      if (!wasOffline && (previous?.online || error.retryHint === 'timeout')) throw error
+      if (status[model] === 'unavailable') throw error
+
+      recovery.onWaking?.(true)
+      try {
+        for (const delay of WAKE_DELAYS) {
+          if (remaining() < delay + 3000) break
+          await waitForWake(delay, signal)
+          if (status[model] !== 'ready' && status[model] !== 'on_demand') status = await probe()
+          if (status[model] === 'unavailable') break
+          if (status[model] === 'ready' || status[model] === 'on_demand') break
+        }
+      } finally {
+        recovery.onWaking?.(false)
+      }
+      if ((status[model] !== 'ready' && status[model] !== 'on_demand') || remaining() < 3000) throw error
+      return predictOnce(file, model, signal, Math.min(API_TIMEOUT, remaining()))
     }
   }
 

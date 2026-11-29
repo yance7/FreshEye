@@ -16,7 +16,7 @@ import threading
 from collections import OrderedDict
 from datetime import datetime
 from contextlib import asynccontextmanager, contextmanager
-from typing import Optional, Tuple, Dict, Any, Iterator
+from typing import Optional, Tuple, Dict, Any, Callable, Iterator
 
 import torch
 import torch.nn as nn
@@ -249,6 +249,10 @@ class GradCAMResult(BaseModel):
 v1_model: Optional[nn.Module] = None
 v2_model: Optional[nn.Module] = None
 device: Optional[str] = None
+# One lifespan and event loop per worker. Publish the model and fingerprint together.
+_v1_load_task: Optional[asyncio.Task] = None
+_v1_retry_at = 0.0
+V1_RETRY_COOLDOWN_SECONDS = 15
 # 模型推理锁：Grad-CAM 依赖模块级 forward/backward hook，
 # 并发推理会触发彼此已注册的 hook 导致特征/梯度串扰，故所有模型前向统一串行。
 _inference_lock = threading.Lock()
@@ -379,50 +383,65 @@ def _warmup_model(model: nn.Module, dev: str) -> None:
         torch.cuda.synchronize()
 
 
+def _prepare_model(
+    loader: Callable[[str], nn.Module], weight_path: str, dev: str
+) -> Tuple[nn.Module, str]:
+    model = loader(dev)
+    _warmup_model(model, dev)
+    return model, _weight_sha256(weight_path)
+
+
+async def _load_v1_once(dev: str) -> None:
+    global v1_model, _v1_retry_at
+    try:
+        model, fingerprint = await asyncio.to_thread(_prepare_model, load_v1_model, V1_MODEL_PATH, dev)
+    except Exception as exc:
+        _v1_retry_at = time.monotonic() + V1_RETRY_COOLDOWN_SECONDS
+        logger.warning("FishFreshNetV1 load failed: %s", exc)
+    else:
+        v1_model = model
+        _weight_revisions["v1"] = fingerprint
+        _v1_retry_at = 0.0
+        logger.info("FishFreshNetV1 ready")
+
+
+def _v1_status() -> str:
+    if v1_model is not None:
+        return "ready"
+    if _v1_load_task is not None and not _v1_load_task.done():
+        return "loading"
+    if device is None or time.monotonic() < _v1_retry_at or not os.path.isfile(V1_MODEL_PATH):
+        return "unavailable"
+    return "on_demand"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global v1_model, v2_model, device
+    global v1_model, v2_model, device, _v1_load_task, _v1_retry_at
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    v1_model = v2_model = None
+    _v1_load_task = None
+    _v1_retry_at = 0.0
     _prediction_cache.clear()
     _gradcam_cache.clear()
     _weight_revisions.update(v1=None, v2=None)
-    logger.info(f"设备: {device}")
-
-    v1_loaded = False
-    v2_loaded = False
+    logger.info("Device: %s", device)
 
     try:
-        logger.info(f"正在加载V1模型: {V1_MODEL_PATH}")
-        v1_model = load_v1_model(device)
-        logger.info("FishFreshNetV1 模型加载完成，正在预热...")
-        _warmup_model(v1_model, device)
-        _weight_revisions["v1"] = _weight_sha256(V1_MODEL_PATH)
-        v1_loaded = True
-        logger.info("V1模型预热完成")
+        v2_model, _weight_revisions["v2"] = await asyncio.to_thread(
+            _prepare_model, load_v2_model, V2_MODEL_PATH, device
+        )
     except Exception as exc:
-        logger.warning(f"V1模型加载失败（将继续尝试V2）: {exc}")
-        v1_model = None
+        logger.warning("FishFreshNetV2 initialization failed: %s", exc)
+    else:
+        logger.info("FishFreshNetV2 ready")
 
     try:
-        logger.info(f"正在加载V2模型: {V2_MODEL_PATH}")
-        v2_model = load_v2_model(device)
-        logger.info("FishFreshNetV2 模型加载完成，正在预热...")
-        _warmup_model(v2_model, device)
-        _weight_revisions["v2"] = _weight_sha256(V2_MODEL_PATH)
-        v2_loaded = True
-        logger.info("V2模型预热完成")
-    except Exception as exc:
-        logger.warning(f"V2模型加载失败: {exc}")
-        v2_model = None
-
-    if not v1_loaded and not v2_loaded:
-        raise RuntimeError("V1和V2模型均加载失败，服务无法启动")
-
-    if not v2_loaded and v1_loaded:
-        logger.warning("V2模型不可用，降级为仅V1模型服务")
-
-    yield
+        yield
+    finally:
+        if _v1_load_task is not None and not _v1_load_task.done():
+            await asyncio.shield(_v1_load_task)
 
 
 app = FastAPI(title="FreshEye API", version="2.0.0", lifespan=lifespan)
@@ -517,17 +536,26 @@ def _log_inference(endpoint: str, version: str, label: str, confidence: float,
     logger.info(json.dumps(payload, ensure_ascii=False))
 
 
-def get_model(model_version: str = "v2") -> Tuple[nn.Module, str]:
-    global v1_model, v2_model
-    model_version = _validate_model_version(model_version)
-    if model_version == "v1":
-        if v1_model is not None:
-            return v1_model, "v1"
-        raise HTTPException(status_code=503, detail="FishFreshNetV1 当前不可用，请改用 V2 或稍后重试", headers={"X-FreshEye-Error": "model_unavailable"})
+async def get_model(version: str) -> nn.Module:
+    global _v1_load_task
+    if version == "v1":
+        status = _v1_status()
+        if status == "on_demand" and device is not None:
+            _v1_load_task = asyncio.create_task(_load_v1_once(device))
+        if status in {"on_demand", "loading"} and _v1_load_task is not None:
+            # Cancelling a single request must not discard work shared by other callers.
+            await asyncio.shield(_v1_load_task)
+        model = v1_model
     else:
-        if v2_model is not None:
-            return v2_model, "v2"
-        raise HTTPException(status_code=503, detail="FishFreshNetV2 当前不可用，请改用 V1 或稍后重试", headers={"X-FreshEye-Error": "model_unavailable"})
+        model = v2_model
+    if model is None:
+        alternative = "V2" if version == "v1" else "V1"
+        raise HTTPException(
+            status_code=503,
+            detail=f"FishFreshNet{version.upper()} 当前不可用，请改用 {alternative} 或稍后重试",
+            headers={"X-FreshEye-Error": "model_unavailable"},
+        )
+    return model
 
 
 def overlay_heatmap(original_image: np.ndarray, heatmap: np.ndarray, alpha: float = 0.4) -> np.ndarray:
@@ -726,18 +754,6 @@ def _predict_and_gradcam_sync(image: Image.Image, model: nn.Module,
         _release_inference_lock(lock_started, lock_entered)
 
 
-def _predict_from_bytes(data: bytes, model: nn.Module, version_str: str,
-                         current_device: str) -> PredictionResult:
-    image = load_image_from_bytes(data)
-    return predict_image_with_model(image, model, version_str, current_device)
-
-
-def _gradcam_from_bytes(data: bytes, model: nn.Module, version_str: str,
-                         current_device: str) -> Tuple[PredictionResult, str]:
-    image = load_image_from_bytes(data)
-    return _predict_and_gradcam_sync(image, model, version_str, current_device)
-
-
 @app.get("/")
 async def root():
     return {
@@ -752,14 +768,18 @@ async def root():
 
 @app.get("/health")
 async def health():
-    ready = {"v1": v1_model is not None, "v2": v2_model is not None}
+    models = {"v1": _v1_status(), "v2": "ready" if v2_model is not None else "unavailable"}
+    if models["v2"] == "ready":
+        readiness = "degraded" if models["v1"] == "unavailable" else "ready"
+    else:
+        readiness = "unavailable" if models["v1"] == "unavailable" else "degraded"
     return {
         "status": "ok",
         "service": "FreshEye",
-        "readiness": "ready" if all(ready.values()) else "degraded" if any(ready.values()) else "unavailable",
-        "models": {name: {"status": "ready" if loaded else "unavailable",
-                          "weights_sha256": _weight_revisions[name] if loaded else None}
-                   for name, loaded in ready.items()},
+        "readiness": readiness,
+        "models": {name: {"status": status,
+                          "weights_sha256": _weight_revisions[name] if status == "ready" else None}
+                   for name, status in models.items()},
         "revision": _deployment_revision(),
         "v1_loaded": v1_model is not None,
         "v2_loaded": v2_model is not None,
@@ -798,19 +818,25 @@ async def predict_freshness(
 ):
     _check_rate_limit(request)
     try:
-        model, version_str = get_model(model_version)
-        _set_prediction_revision(response, version_str)
+        version_str = _validate_model_version(model_version)
+        # Preserve V2 availability errors. V1 can load only after a valid image is decoded.
+        model = await get_model(version_str) if version_str == "v2" else v1_model
         data = await read_limited_upload(file)
         key = _cache_key(data, version_str)
         cached = _prediction_cache.get(key)
-        if cached is not None:
+        if cached is not None and model is not None:
+            _set_prediction_revision(response, version_str)
             response.headers["X-FreshEye-Cache"] = "hit"
             _log_inference("/predict", version_str, cached.freshness_level,
                            cached.confidence_score, 0.0, cache_hit=True)
             _metrics.record_request(cache_hit=True)
             return cached
         t0 = time.monotonic()
-        result = await asyncio.to_thread(_predict_from_bytes, data, model, version_str, device)
+        image = await asyncio.to_thread(load_image_from_bytes, data)
+        if model is None:
+            model = await get_model(version_str)
+        _set_prediction_revision(response, version_str)
+        result = await asyncio.to_thread(predict_image_with_model, image, model, version_str, device)
         duration_ms = (time.monotonic() - t0) * 1000
         _prediction_cache.set(key, result)
         response.headers["X-FreshEye-Cache"] = "miss"
@@ -834,20 +860,26 @@ async def predict_with_gradcam(
 ):
     _check_rate_limit(request)
     try:
-        model, version_str = get_model(model_version)
-        _set_prediction_revision(response, version_str)
+        version_str = _validate_model_version(model_version)
+        # Preserve V2 availability errors. V1 can load only after a valid image is decoded.
+        model = await get_model(version_str) if version_str == "v2" else v1_model
         data = await read_limited_upload(file)
         key = _cache_key(data, version_str)
         cached = _gradcam_cache.get(key)
-        if cached is not None:
+        if cached is not None and model is not None:
+            _set_prediction_revision(response, version_str)
             response.headers["X-FreshEye-Cache"] = "hit"
             _log_inference("/predict_with_gradcam", version_str, cached.prediction.freshness_level,
                            cached.prediction.confidence_score, 0.0, cache_hit=True)
             _metrics.record_request(cache_hit=True)
             return cached
         t0 = time.monotonic()
+        image = await asyncio.to_thread(load_image_from_bytes, data)
+        if model is None:
+            model = await get_model(version_str)
+        _set_prediction_revision(response, version_str)
         prediction, heatmap_b64 = await asyncio.to_thread(
-            _gradcam_from_bytes, data, model, version_str, device
+            _predict_and_gradcam_sync, image, model, version_str, device
         )
         duration_ms = (time.monotonic() - t0) * 1000
         result = GradCAMResult(heatmap_image=heatmap_b64, prediction=prediction)
