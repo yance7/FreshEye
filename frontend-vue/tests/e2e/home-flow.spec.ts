@@ -228,7 +228,7 @@ test('completes the mocked analysis workflow and protects interaction state', as
   await page.getByRole('tab', { name: '推理记录' }).click()
   await expect(page.getByRole('tabpanel', { name: '推理记录' })).toContainText('FishFreshNetV1')
 
-  const historyItem = page.locator('.history-item').first()
+  const historyItem = page.locator('.history-open').first()
   await expect(historyItem).toBeVisible()
   await expect(historyItem).toContainText('本次无法可靠分级')
   await historyItem.click()

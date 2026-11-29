@@ -137,7 +137,7 @@ test('exports a historical thumbnail and leaves missing legacy image and provena
   await page.goto('/')
   await dismissGuide(page)
   await page.locator('button.lang-switch:visible').first().click()
-  await page.locator('.history-item').click()
+  await page.locator('.history-open').click()
   await expect(page.locator('#result-section')).toBeVisible()
   await expect(page.locator('.result-photo-empty')).toContainText('No image available')
   await page.getByRole('tab', { name: 'Inference Details' }).click()

@@ -134,7 +134,7 @@ test('history keeps its own model, times, and provenance and leaves missing valu
   let extraInference = 0
   await page.route('**/predict_with_gradcam**', (route) => { extraInference++; return route.abort() })
   const openRecord = async (index: number) => {
-    await page.locator('.history-item').nth(index).click()
+    await page.locator('.history-open').nth(index).click()
     await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('tab', { name: 'Inference Details' }).click()
     return page.getByRole('tabpanel', { name: 'Inference Details' })
@@ -181,12 +181,12 @@ test('a pending export keeps the chosen history result when another record opens
     await waiting
     await route.continue()
   })
-  await page.locator('.history-item').first().click()
+  await page.locator('.history-open').first().click()
   const requestedReport = page.waitForRequest(/\/pdfReport-.*\.js/)
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Export PDF report' }).click()
   await requestedReport
-  await page.locator('.history-item').nth(1).click()
+  await page.locator('.history-open').nth(1).click()
   await page.getByRole('tab', { name: 'Inference Details' }).click()
   await expect(page.getByRole('tabpanel', { name: 'Inference Details' })).toContainText('later-service-revision')
   releaseModule()
