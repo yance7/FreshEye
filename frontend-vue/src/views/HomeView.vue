@@ -1589,11 +1589,6 @@ function closeLowConfidenceModal(): void {
   content: ""; position: absolute; top: -7px; left: 50%; width: 14px; height: 14px;
   background: var(--aqua); transform: translateX(-50%) rotate(45deg);
 }
-.btn.alt {
-  background: var(--card); color: var(--foam); border: 1px solid var(--border);
-  box-shadow: none;
-}
-.btn.alt:hover { border-color: var(--border-hover); background: var(--card-hover); }
 .btn.small { padding: 9px 14px; font-size: 13px; min-height: 44px; }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 .btn .spinner { margin-right: 2px; }

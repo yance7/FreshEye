@@ -71,7 +71,6 @@ export interface ToastItem {
   message: string
   type: ToastType
   duration: number
-  leaving: boolean
 }
 
 /** 支持的语言 */

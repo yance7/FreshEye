@@ -1,5 +1,6 @@
 // 鲜眸 FreshEye · 中文语言包
 const zh = {
+  notifications: { error: '错误。', success: '成功。', info: '提示。', dismiss: '关闭通知' },
   nav: {
     home: '首页', guide: '指南', fish: '百科', about: '关于', source: '开源',
     aria: '主导航', mobile_aria: '移动端导航', brand_aria: '返回鲜眸首页',

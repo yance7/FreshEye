@@ -49,7 +49,7 @@ function toggleFaq(idx: number): void {
       <h2 class="section-title">{{ t('guide.steps_title') }}</h2>
     </div>
     <div class="users-grid">
-      <div v-for="s in steps" :key="s.num" class="user-card step-card">
+      <div v-for="s in steps" :key="s.num" class="card user-card step-card">
         <span class="step-num" aria-hidden="true">{{ s.num }}</span>
         <h3 class="user-title">{{ s.title }}</h3>
         <p class="user-text">{{ s.text }}</p>
@@ -70,10 +70,10 @@ function toggleFaq(idx: number): void {
         <span class="viewfinder-guide-hint">{{ t('guide.photo_hint') }}</span>
       </div>
       <p class="viewfinder-guide-note">{{ t('guide.photo_text') }}</p>
-      <p class="viewfinder-guide-note"><a href="https://github.com/yance7/FreshEye/blob/c5d901979731603f18fca83c526bd1272ab90bd6/frontend-vue/public/assets/samples/highly-fresh.webp" target="_blank" rel="noopener noreferrer">{{ t('guide.photo_source') }}</a></p>
+      <p class="viewfinder-guide-note"><a class="text-link source-link" href="https://github.com/yance7/FreshEye/blob/c5d901979731603f18fca83c526bd1272ab90bd6/frontend-vue/public/assets/samples/highly-fresh.webp" target="_blank" rel="noopener noreferrer">{{ t('guide.photo_source') }}</a></p>
     </div>
     <div class="photo-check-grid">
-      <article class="photo-check-card is-correct">
+      <article class="card photo-check-card">
         <div class="photo-check-card-head">
           <span class="photo-check-status" aria-hidden="true">✓</span>
           <div><span class="photo-check-kicker">{{ t('guide.kicker_pass') }}</span><h3>{{ t('guide.correct_title') }}</h3></div>
@@ -86,7 +86,7 @@ function toggleFaq(idx: number): void {
           </li>
         </ul>
       </article>
-      <article class="photo-check-card is-incorrect">
+      <article class="card photo-check-card is-incorrect">
         <div class="photo-check-card-head">
           <span class="photo-check-status" aria-hidden="true">!</span>
           <div><span class="photo-check-kicker">{{ t('guide.kicker_check') }}</span><h3>{{ t('guide.incorrect_title') }}</h3></div>
@@ -164,17 +164,10 @@ function toggleFaq(idx: number): void {
 }
 .user-card {
   position: relative;
-  padding: var(--space-5);
   border-radius: var(--radius-xl);
-  background: var(--card);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   text-align: center;
-  transition: transform var(--transition), border-color var(--transition), background var(--transition);
 }
-.user-card:hover { transform: translateY(-4px); border-color: var(--border-hover); background: var(--card-hover); }
-.step-card { padding-top: calc(var(--space-5) + 8px); }
+.step-card { padding-top: calc(var(--space-5) + var(--space-2)); }
 .step-num {
   position: absolute;
   top: -14px; left: 50%;
@@ -205,35 +198,31 @@ function toggleFaq(idx: number): void {
   margin-bottom: var(--space-5);
 }
 .photo-check-card {
+  --photo-check-accent: var(--status-ready, var(--aqua));
   min-width: 0;
-  padding: var(--space-5);
-  border: 1px solid var(--border);
   border-radius: var(--radius-feature);
-  background: linear-gradient(150deg, rgba(9, 32, 56, .9), rgba(6, 24, 44, .82));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+  border-color: color-mix(in srgb, var(--photo-check-accent) 32%, transparent);
 }
-.photo-check-card.is-correct { border-color: rgba(39,208,196,.32); }
-.photo-check-card.is-incorrect { border-color: rgba(239,68,68,.3); }
-.photo-check-card-head { display: flex; align-items: center; gap: 12px; }
+.photo-check-card.is-incorrect { --photo-check-accent: var(--status-error, var(--bad)); }
+.photo-check-card-head { display: flex; align-items: center; gap: var(--space-3); }
 .photo-check-status {
   display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px;
   border-radius: 50%; font-size: 17px; font-weight: 800;
 }
-.is-correct .photo-check-status { color: var(--aqua); background: rgba(39,208,196,.14); }
-.is-incorrect .photo-check-status { color: #ff8e8e; background: rgba(239,68,68,.14); }
+.photo-check-status, .photo-check-mark {
+  color: color-mix(in srgb, var(--photo-check-accent) 75%, var(--foam));
+  background: color-mix(in srgb, var(--photo-check-accent) 14%, transparent);
+}
 .photo-check-kicker { display: block; margin-bottom: 2px; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .14em; }
 .photo-check-card h3 { margin: 0; color: var(--white); font-size: 17px; }
 .photo-check-lead { margin: var(--space-4) 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .photo-check-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.photo-check-item { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; padding: 10px 11px; border: 1px solid rgba(255,255,255,.08); border-radius: var(--radius-sm); background: rgba(0,8,20,.18); }
-.photo-check-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 12px; font-weight: 800; }
-.is-correct .photo-check-mark { color: var(--aqua); background: rgba(39,208,196,.12); }
-.is-incorrect .photo-check-mark { color: #ff8e8e; background: rgba(239,68,68,.12); }
+.photo-check-item { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.photo-check-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 800; }
 .photo-check-item strong { display: block; color: var(--foam); font-size: 13px; line-height: 1.45; }
 .photo-check-item small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .tips-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-4); }
-.tip-card { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); transition: transform var(--transition), border-color var(--transition); }
-.tip-card:hover { transform: translateY(-3px); border-color: var(--border-hover); }
+.tip-card { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
 .tip-icon { font-size: 28px; margin-bottom: var(--space-2); }
 .tip-card h3 { margin: 0 0 var(--space-2); color: var(--white); font-size: 15px; }
 .tip-card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }

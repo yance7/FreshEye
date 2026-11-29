@@ -1,5 +1,6 @@
 // 鲜眸 FreshEye · English language pack
 const en = {
+  notifications: { error: 'Error.', success: 'Success.', info: 'Notice.', dismiss: 'Dismiss notification' },
   nav: {
     home: 'Home', guide: 'Guide', fish: 'Species', about: 'About', source: 'GitHub',
     aria: 'Primary navigation', mobile_aria: 'Mobile navigation', brand_aria: 'Return to FreshEye home',
