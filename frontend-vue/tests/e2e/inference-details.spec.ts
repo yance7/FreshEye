@@ -114,7 +114,7 @@ test('live inference exposes full identifiers, labels zone-less timestamps, and 
     value: () => Promise.reject(new DOMException('Blocked', 'NotAllowedError'))
   }))
   await copy.nth(1).click()
-  await expect(page.getByText(/could not copy/i)).toBeVisible()
+  await expect(page.locator('.toast-message')).toHaveText(/could not copy/i)
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(hash)
 })
 

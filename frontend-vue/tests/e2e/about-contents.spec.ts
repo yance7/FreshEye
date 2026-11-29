@@ -20,12 +20,11 @@ test('wide About keeps the ordered directory sticky and follows reading position
   const sections = await page.locator('.about-content > section[id]').evaluateAll(nodes => nodes.map(el => el.id))
   expect(ids).toEqual(sections)
   expect(ids.slice(0, 3)).toEqual(['evidence-card', 'comparison', 'model-card'])
-  const layout = await page.evaluate(() => ({
-    toc: document.querySelector('.about-toc')!.getBoundingClientRect().toJSON(),
-    content: document.querySelector('#evidence-card')!.getBoundingClientRect().toJSON()
-  }))
-  expect(layout.toc.right).toBeLessThan(layout.content.left)
-  expect(Math.abs(layout.toc.top - layout.content.top)).toBeLessThanOrEqual(1)
+  await expect.poll(() => page.evaluate(() => {
+    const directory = document.querySelector('.about-toc')!.getBoundingClientRect()
+    const content = document.querySelector('#evidence-card')!.getBoundingClientRect()
+    return directory.right < content.left && Math.abs(directory.top - content.top) <= 1
+  })).toBe(true)
 
   await toc.locator('a[href="#model-card"]').click()
   await expect(page).toHaveURL(/#model-card$/)
