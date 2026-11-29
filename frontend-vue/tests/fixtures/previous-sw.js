@@ -11,6 +11,10 @@ self.addEventListener('install', (event) => {
       new URL('/favicon.svg', self.registration.scope),
       new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', { headers: { 'Content-Type': 'image/svg+xml' } })
     )
+    await cache.put(
+      new URL('/sample-report.html', self.registration.scope),
+      new Response('<h1>Previous sample report</h1>', { headers: { 'Content-Type': 'text/html' } })
+    )
     await self.skipWaiting()
   })())
 })
