@@ -28,7 +28,9 @@ pinned: false
 
 ## 就绪、版本和兼容性
 
-`GET /health` 的既有 `status: ok` 仅表示进程可响应，不表示所有模型可用。`readiness` 为 `ready`（两个模型就绪）、`degraded`（仅一个就绪）或 `unavailable`；`models.v1/v2.status` 为 `ready` 或 `unavailable`，就绪模型的 `weights_sha256` 是启动时加载文件的 SHA-256。旧的 `v1_loaded`、`v2_loaded` 等字段保留。启动及预热期间进程可能尚未响应，Space 平台的休眠或启动错误也可能在应用之外返回 503。
+`GET /health` 的 `status: ok` 表示进程可响应。启动只加载和预热 V2。V1 权重存在时，`models.v1.status` 为 `on_demand`，首次有效 V1 请求从任一推理端点触发同一次加载。加载期间状态为 `loading`，完成后为 `ready`，并公布权重文件的 SHA-256。加载失败时返回带 `X-FreshEye-Error: model_unavailable` 的 503，在 15 秒冷却后才允许下一次有效请求重试。缺少 V1 权重时状态为 `unavailable`。
+
+`readiness: ready` 表示 V2 已就绪，V1 已就绪、可按需加载或正在加载。仅部分模型可用时为 `degraded`，都不可用时为 `unavailable`。若 V2 初始化失败，有 V1 权重时仍可显式选择 V1。旧的 `v1_loaded`、`v2_loaded` 仅在各模型实际就绪后为 `true`。Space 平台可能在应用以外返回休眠或启动中的 503。
 
 `revision` 由部署者设置的 `FRESHEYE_REVISION` 提供，未设置时为 `unknown`；它是部署声明，不是容器自证的 Git 提交。将 `hf-space/` 从指定 GitHub 提交部署到 Space 时，记录源提交、Space 提交及权重文件 SHA-256，在 Space 的环境变量中将 `FRESHEYE_REVISION` 设置为对应的完整 GitHub SHA，完成部署后核对 `/health` 的声明和权重指纹。不要将凭据写入版本字段或仓库。Space 发布及环境变量修改须按单独授权执行。
 

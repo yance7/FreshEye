@@ -9,6 +9,8 @@ import json
 import logging
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -74,8 +76,11 @@ def test_health(c):
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == "ok"
-    assert data["v1_loaded"] is True
+    assert data["v1_loaded"] is False
+    assert data["models"]["v1"]["status"] == "on_demand"
+    assert data["models"]["v1"]["weights_sha256"] is None
     assert data["v2_loaded"] is True
+    assert data["readiness"] == "ready"
     assert "device" in data
 
 
@@ -87,9 +92,7 @@ def test_health_reports_per_model_readiness_and_revision(c, monkeypatch):
     assert resp.status_code == 200
     assert data['status'] == 'ok'  # Process liveness remains backward compatible.
     assert data['readiness'] == 'degraded'
-    assert data['models']['v1']['status'] == 'ready'
-    with open(service.V1_MODEL_PATH, 'rb') as weights:
-        assert data['models']['v1']['weights_sha256'] == hashlib.sha256(weights.read()).hexdigest()
+    assert data['models']['v1']['status'] in {'on_demand', 'ready'}
     assert data['models']['v2']['status'] == 'unavailable'
     assert data['revision']
     result = c.post('/predict?model_version=v2', files={'file': ('test.jpg', _make_test_image(), 'image/jpeg')})
@@ -167,19 +170,118 @@ def test_busy_queue_returns_machine_readable_error(c, monkeypatch):
     assert response.headers['x-fresheye-error'] == 'queue_busy'
 
 
-def test_startup_fails_if_both_models_fail_warmup(c, monkeypatch):
+@pytest.fixture
+def restarted_service(c, monkeypatch):
+    """Allow a test to open an independent lifespan without leaving suite state behind."""
     import app as service
-    monkeypatch.setattr(service, 'v1_model', service.v1_model)
-    monkeypatch.setattr(service, 'v2_model', service.v2_model)
+    for name in ('v1_model', 'v2_model', '_v1_load_task', '_v1_retry_at'):
+        monkeypatch.setattr(service, name, getattr(service, name, None), raising=False)
     monkeypatch.setattr(service, '_weight_revisions', service._weight_revisions.copy())
-    monkeypatch.setattr(service, 'load_v1_model', lambda _: object())
-    monkeypatch.setattr(service, 'load_v2_model', lambda _: object())
-    def fail_warmup(*_):
-        raise RuntimeError('warmup failed')
-    monkeypatch.setattr(service, '_warmup_model', fail_warmup)
-    with pytest.raises(RuntimeError, match='均加载失败'):
-        with TestClient(app):
-            pass
+    return service
+
+
+def test_v2_initialization_failure_leaves_explicit_v1_fallback(restarted_service, monkeypatch):
+    service = restarted_service
+    load_calls = []
+    original_v1 = service.load_v1_model
+
+    def fail_v2(_):
+        raise RuntimeError('V2 warmup failed')
+
+    def count_v1(device):
+        load_calls.append(device)
+        return original_v1(device)
+
+    monkeypatch.setattr(service, 'load_v2_model', fail_v2)
+    monkeypatch.setattr(service, 'load_v1_model', count_v1)
+    with TestClient(app) as client:
+        health = client.get('/health').json()
+        assert health['readiness'] == 'degraded'
+        assert health['models']['v2']['status'] == 'unavailable'
+        assert health['models']['v1']['status'] == 'on_demand'
+        assert not load_calls
+        unavailable = client.post('/predict?model_version=v2', files=prediction_files())
+        assert unavailable.status_code == 503
+        assert unavailable.headers['x-fresheye-error'] == 'model_unavailable'
+        assert not load_calls
+        assert client.post('/predict?model_version=v1', files=prediction_files()).status_code == 200
+        assert len(load_calls) == 1
+
+
+def prediction_files():
+    return {'file': ('fixture.jpg', _make_test_image(), 'image/jpeg')}
+
+
+def test_first_valid_v1_request_shares_loader_and_keeps_v2_and_health_responsive(restarted_service, monkeypatch):
+    service = restarted_service
+    load_entered, allow_load = Event(), Event()
+    loads = []
+    original_v1 = service.load_v1_model
+
+    def load(device):
+        loads.append(device)
+        load_entered.set()
+        assert allow_load.wait(5), 'test did not release the V1 loader'
+        return original_v1(device)
+
+    monkeypatch.setattr(service, 'load_v1_model', load)
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=4) as pool:
+        assert not loads
+        assert client.post('/predict?model_version=v3', files=prediction_files()).status_code == 422
+        assert client.post('/predict?model_version=v1', files={'file': ('broken.jpg', b'bad', 'image/jpeg')}).status_code == 400
+        assert not loads
+        first = pool.submit(client.post, '/predict?model_version=v1', files=prediction_files())
+        assert load_entered.wait(2)
+        second = pool.submit(client.post, '/predict_with_gradcam?model_version=v1', files=prediction_files())
+        try:
+            health = pool.submit(client.get, '/health').result(timeout=2).json()
+            assert health['models']['v1']['status'] == 'loading'
+            assert health['v1_loaded'] is False
+            assert health['models']['v1']['weights_sha256'] is None
+            assert pool.submit(client.post, '/predict?model_version=v2', files=prediction_files()).result(timeout=2).status_code == 200
+        finally:
+            allow_load.set()
+        assert first.result(timeout=2).status_code == second.result(timeout=2).status_code == 200
+        assert len(loads) == 1
+        health = client.get('/health').json()
+        assert health['v1_loaded'] is True
+        with open(service.V1_MODEL_PATH, 'rb') as weights:
+            assert health['models']['v1']['weights_sha256'] == hashlib.sha256(weights.read()).hexdigest()
+
+
+def test_failed_v1_load_has_cooldown_and_retries_after_expiry(restarted_service, monkeypatch):
+    service = restarted_service
+    original_v1 = service.load_v1_model
+    attempts = []
+
+    def load(device):
+        attempts.append(device)
+        if len(attempts) == 1:
+            raise RuntimeError('fixture V1 load failure')
+        return original_v1(device)
+
+    monkeypatch.setattr(service, 'load_v1_model', load)
+    with TestClient(app) as client:
+        for _ in range(2):
+            response = client.post('/predict?model_version=v1', files=prediction_files())
+            assert response.status_code == 503
+            assert response.headers['x-fresheye-error'] == 'model_unavailable'
+        assert len(attempts) == 1
+        assert client.get('/health').json()['models']['v1'] == {'status': 'unavailable', 'weights_sha256': None}
+        monkeypatch.setattr(service, '_v1_retry_at', 0)
+        assert client.get('/health').json()['models']['v1']['status'] == 'on_demand'
+        assert client.post('/predict?model_version=v1', files=prediction_files()).status_code == 200
+        assert len(attempts) == 2
+
+
+def test_missing_v1_weights_are_unavailable_without_invoking_loader(restarted_service, monkeypatch, tmp_path):
+    service = restarted_service
+    monkeypatch.setattr(service, 'V1_MODEL_PATH', str(tmp_path / 'missing.pth'))
+    with TestClient(app) as client:
+        health = client.get('/health').json()
+        assert health['models']['v1']['status'] == 'unavailable'
+        assert health['v1_loaded'] is False
+        assert client.post('/predict?model_version=v1', files=prediction_files()).status_code == 503
 
 
 def test_root(c):

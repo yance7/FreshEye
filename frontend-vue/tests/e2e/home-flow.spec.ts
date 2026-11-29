@@ -328,3 +328,32 @@ test('ignores a stale response after a replacement file starts a newer analysis'
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test('waits for the old service to wake, resends one prepared image and saves one result', async ({ page }) => {
+  let probes = 0
+  const submitted: string[] = []
+  await page.route('**/health*', route => {
+    probes++
+    return probes === 1
+      ? route.fulfill({ status: 503, body: 'Starting' })
+      : route.fulfill({ status: 200, json: { v1_loaded: true, v2_loaded: true } })
+  })
+  await page.route('**/predict_with_gradcam**', route => {
+    submitted.push(new URL(route.request().url()).searchParams.get('model_version') ?? '')
+    return submitted.length === 1
+      ? route.fulfill({ status: 503, body: 'Starting' })
+      : route.fulfill({ status: 200, json: responseFor({ freshness_level: 1, confidence_score: 0.9 }) })
+  })
+  await page.goto('/')
+  await dismissGuide(page)
+  await expect(page.getByTestId('model-readiness')).toContainText('正在启动')
+  await page.locator('.advanced-settings summary').click()
+  await page.locator('#model-version-select').selectOption('v1')
+  await prepareSample(page)
+  await page.locator('.preview-actions .btn').first().click()
+  await expect(page.getByTestId('analysis-status')).toContainText('唤醒云端推理服务')
+  await expect(page.locator('#result-section')).toBeVisible()
+  await expect(page.locator('.history-item')).toHaveCount(1)
+  await expect(page.getByTestId('model-readiness')).toContainText('已就绪')
+  expect(submitted).toEqual(['v1', 'v1'])
+})
