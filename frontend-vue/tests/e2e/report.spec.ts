@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 
 function responseFor(): object {
   return {
@@ -145,6 +147,7 @@ test('exports a historical thumbnail and leaves missing legacy image and provena
 
   const popup = await exportReport(page)
   await expect(popup.locator('.pdf-page')).toContainText('History thumbnail')
+  await expect(popup.locator('.pdf-header-meta')).toContainText('Duration Unknown')
   await expect(popup.locator('.pdf-page')).toContainText('No image available')
   await expect(popup.locator('.pdf-page')).toContainText('Request time (UTC): Unknown')
   await expect(popup.locator('.pdf-page')).toContainText('Cache status: Unknown')
@@ -154,6 +157,74 @@ test('exports a historical thumbnail and leaves missing legacy image and provena
   await expect(popup.locator('img')).toHaveCount(0)
   expect(await popup.locator('.pdf-page').evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true)
   await popup.close()
+})
+
+test('serves both stand-alone sample reports with the historical images and metadata', async ({ page, context }) => {
+  await context.route('https://andreas777-fresheye.hf.space/**', (route) => route.abort())
+  await page.addInitScript(() => {
+    window.print = () => { document.documentElement.dataset.printInvoked = 'true' }
+  })
+  const failures: string[] = []
+  page.on('pageerror', (error) => failures.push(error.message))
+  page.on('console', (event) => {
+    if (/content security policy|refused to/iu.test(event.text())) failures.push(event.text())
+  })
+  await page.setViewportSize({ width: 320, height: 812 })
+  for (const [path, lang] of [['/sample-report.html', 'zh-CN'], ['/sample-report-en.html', 'en']]) {
+    const response = await page.goto(path)
+    expect(response?.status()).toBe(200)
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
+    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', /default-src 'none'; script-src 'sha256-/)
+    const report = page.locator('.pdf-page')
+    await expect(report).toHaveCount(1)
+    for (const text of ['96.78%', '1.78%', '1.44%', '2026-11-23T08:16:30.705007', '2026-11-23 16:16 CST (UTC+08:00)', '85f37e938b73ddc05ac2e3c441164b62783a3a8b']) {
+      await expect(report).toContainText(text)
+    }
+    await expect(report).toContainText(lang === 'en' ? 'Cache status: Unknown' : '缓存状态: 未知')
+    await expect(report).toContainText(lang === 'en' ? 'Weight SHA-256: Unknown' : '权重 SHA-256: 未知')
+    await expect(report).toContainText(lang === 'en' ? 'Duration Unknown' : '耗时 未知')
+    await expect(report.locator('a[href*="/blob/"][href$="/fresh.webp"]')).toHaveCount(1)
+    const images = await report.locator('img').evaluateAll(async (entries) => Promise.all(entries.map(async (entry) => {
+      const img = entry as HTMLImageElement
+      await img.decode()
+      return { src: img.src, size: img.naturalWidth }
+    })))
+    expect(images.map(({ size }) => size)).toEqual([600, 224])
+    expect(images.map(({ src }) => createHash('sha256').update(Buffer.from(src.split(',')[1], 'base64')).digest('hex'))).toEqual([
+      'eba90a60bd228758814d9fe65f6a3a94dbdf39901eb7d3a4fd5531a02ae0489d',
+      '9aebd4c8d048ded545819f6ae10874e1d623d611ad0de7849afcb7c23988620b'
+    ])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.locator('#print-report').click()
+    await expect(page.locator('html')).toHaveAttribute('data-print-invoked', 'true')
+    const pending = page.waitForEvent('download')
+    await page.locator('#download-report').click()
+    expect((await pending).suggestedFilename()).toBe(path.slice(1))
+  }
+  expect(failures).toEqual([])
+})
+
+test('reopens downloaded user HTML without the sample notice', async ({ page, context }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem('fresheye-onboarded', '1'))
+  await mockApi(page)
+  await page.goto('/')
+  await analyze(page)
+  const popup = await exportReport(page)
+  const promisedDownload = popup.waitForEvent('download')
+  await popup.locator('#download-report').click()
+  const download = await promisedDownload
+  const downloadedPath = testInfo.outputPath(download.suggestedFilename())
+  await download.saveAs(downloadedPath)
+  const reopened = await context.newPage()
+  await reopened.goto(pathToFileURL(downloadedPath).href)
+  await expect(reopened.locator('.pdf-page')).toHaveCount(1)
+  await expect(reopened.locator('.pdf-sample-notice')).toHaveCount(0)
+  await expect(reopened.locator('.pdf-page img')).toHaveCount(2)
+  expect(await reopened.locator('.pdf-page img').evaluateAll(async (entries) => Promise.all(entries.map(async (entry) => {
+    const img = entry as HTMLImageElement
+    await img.decode()
+    return img.naturalWidth > 0
+  })))).toEqual([true, true])
 })
 
 test('keeps the current result visible and warns when history cannot be saved', async ({ page }) => {

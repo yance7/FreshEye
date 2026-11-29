@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath, URL } from 'node:url'
 import { resolve } from 'node:path'
+import { sampleReportPlugin } from './scripts/sampleReportPlugin'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 
@@ -43,7 +44,7 @@ function versionedServiceWorkerPlugin() {
 // 静态资源位于 public/assets，构建产物输出到 ../frontend-dist/。
 export default defineConfig({
   base: './',
-  plugins: [vue(), versionedServiceWorkerPlugin()],
+  plugins: [vue(), sampleReportPlugin(projectRoot), versionedServiceWorkerPlugin()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

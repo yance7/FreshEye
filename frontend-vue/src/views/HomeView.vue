@@ -891,7 +891,7 @@ async function exportPDF(): Promise<void> {
   const reportInput: PdfReportInput = {
     locale: locale.value,
     prediction: current,
-    durationMs: lastDuration.value ?? 0,
+    durationMs: lastDuration.value,
     timestamp: lastProvenance.value?.requestedAt || '',
     modelVersion: current.model_version,
     modelDisplayName: modelDisplayName(current.model_version),
@@ -1217,7 +1217,13 @@ function closeLowConfidenceModal(): void {
     <div class="hero-actions" :aria-label="t('home.hero.quick_start')">
       <a class="hero-action-primary" href="#upload-title" @click.prevent="scrollToSection('upload-title')">{{ t('home.hero.start') }} <span aria-hidden="true">→</span></a>
       <a class="hero-action-secondary" href="#sample-card" @click.prevent="scrollToSection('sample-card')">{{ t('home.hero.view_sample') }}</a>
-      <a class="hero-action-secondary" :href="`${baseUrl}sample-report.html`" target="_blank" rel="noopener">{{ t('home.hero.sample_report') }}</a>
+      <a
+        class="hero-action-secondary"
+        :href="baseUrl + (locale === 'zh' ? 'sample-report.html' : 'sample-report-en.html')"
+        :hreflang="locale === 'zh' ? 'zh-CN' : 'en'"
+        target="_blank"
+        rel="noopener"
+      >{{ t('home.hero.sample_report') }}</a>
     </div>
     <div class="hero-badges hero-evidence-strip" role="list" :aria-label="t('home.hero.evidence_label')">
       <span v-for="item in evidenceItems" :key="item.value + item.label" class="hero-evidence-item" role="listitem"><strong>{{ item.value }}</strong> {{ item.label }}</span>

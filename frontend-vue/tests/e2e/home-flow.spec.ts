@@ -79,6 +79,15 @@ test('opens a pre-generated sample report without sending an inference request',
   const popup = await popupPromise
   await expect(popup.locator('body')).toContainText('85f37e938b73ddc05ac2e3c441164b62783a3a8b')
   await expect(popup.locator('body')).toContainText('2026-11-23')
+  await expect(popup.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await popup.close()
+  await page.locator('button.lang-switch:visible').first().click()
+  const englishPopup = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'View sample report' }).click()
+  const englishReport = await englishPopup
+  await expect(englishReport).toHaveURL(/sample-report-en\.html$/)
+  await expect(englishReport.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(englishReport.locator('.pdf-page')).toContainText('96.78%')
   expect(predictions).toBe(0)
   await expect(page.locator('.history-item')).toHaveCount(0)
 })

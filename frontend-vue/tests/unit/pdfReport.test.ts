@@ -70,6 +70,13 @@ function reportInput(locale: 'zh' | 'en', level: FreshnessLabel): PdfReportInput
 }
 
 describe('deterministic PDF report builder', () => {
+  it('marks missing duration unknown while preserving a measured zero', () => {
+    const input = reportInput('en', 1)
+    input.durationMs = undefined
+    expect(buildReportHtml(input).html).toContain('<strong>Duration</strong> Unknown')
+    input.durationMs = 0
+    expect(buildReportHtml(input).html).toContain('<strong>Duration</strong> 0 ms')
+  })
   it('identifies historical thumbnails and preserves distinct request and cached-result times', () => {
     const input = reportInput('en', 1)
     input.timestamp = '2026-11-23T10:00:00.000Z'

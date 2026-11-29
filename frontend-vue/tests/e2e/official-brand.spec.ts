@@ -27,7 +27,7 @@ test('public entries declare the same working favicon and app entries declare th
     if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) cspErrors.push(message.text())
   })
   const appEntries = ['/', '/guide.html', '/fish.html', '/about.html']
-  for (const path of [...appEntries, '/404.html', '/sample-report.html', '/unknown/deep/link']) {
+  for (const path of [...appEntries, '/404.html', '/sample-report.html', '/sample-report-en.html', '/unknown/deep/link']) {
     await page.goto(path, { waitUntil: 'domcontentloaded' })
     const favicon = page.locator('link[rel="icon"]')
     await expect(favicon).toHaveCount(1)
