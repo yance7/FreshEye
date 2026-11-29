@@ -47,14 +47,12 @@ const zh = {
     },
     model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: '模型版本', advanced: '高级设置', advanced_hint: '默认使用 V2', note: '原评测：V1/V2 在 MFED 为 98.88%/99.29%，在 FFE 为 81.78%/81.18%；MFED 使用图像级切分，个体独立性尚待核验。' },
     result: {
-      tabs: { overview: '概览', vision: 'AI视觉分析', detail: '详细报告', advice: '处理建议' },
+      tabs: { overview: '概览', vision: 'AI 视觉分析', inference: '推理记录' },
       confidence: '置信度',
       unreliable: '本次无法可靠分级',
       score_rule: '界面暂按低于 60%、60% 至低于 80%、80% 及以上分段提示；这不是经校准的可靠性或安全阈值。',
       generic_safety: '照片和模型分数不能判断食用安全，请参照当地食品安全部门的处理指引。',
-      model: '模型',
       duration: '分析耗时',
-      time: '分析时间',
       freshness: '新鲜度等级',
       high: '高度新鲜',
       mid: '新鲜',
@@ -65,11 +63,7 @@ const zh = {
       appearance: '等级参考模板',
       trend: '参考样本对照',
       standard: '标准特征对照',
-      storage: '储存建议',
-      consumption: '食用建议',
-      processing: '处理建议',
       safety: '安全提示',
-      best: '最佳实践',
       analyzing: '分析中',
       report_title: '分析报告',
       compare_title: 'Grad-CAM 热力图',
@@ -85,7 +79,7 @@ const zh = {
       compare_unaligned: '两张图片无法对齐，暂时仅显示热力图。',
       result_kicker: '视觉新鲜度', result_action_label: '现在可以做什么',
       result_action: '请结合鱼鳃、气味与肉质确认，不要仅凭本结果判断食用安全。',
-      show_details: '查看 AI 判断依据', show_advice: '处理建议', confidence_model_score: '模型分数',
+      show_details: '查看 AI 判断依据', confidence_model_score: '模型分数',
       warning_mid: 'AI 判断把握一般，建议在光线充足处重新拍摄，或结合鱼鳃、气味与肉质综合判断。',
       warning_low: '本次分级把握较低。请正对鱼眼，在均匀光线下重拍。',
       close_warning: '关闭警告'
@@ -136,7 +130,6 @@ const zh = {
       storage_failed: '无法将历史更改保存到浏览器存储；重载后未保存的更改可能丢失或旧记录重新出现。请检查可用空间后重试。'
     },
     provenance: {
-      details_title: '来源与模型版本信息',
       unknown: '未知',
       current_image: '本次输入图',
       history_image: '历史缩略图',
@@ -148,6 +141,14 @@ const zh = {
       cache_miss: '未命中',
       service_revision: '声明的服务修订',
       weights_revision: '权重 SHA-256'
+    },
+    inference: {
+      not_recorded: '未记录',
+      request_time: '请求时间',
+      timezone_unknown: '时区未知',
+      copy: '复制',
+      copied: '已复制完整值',
+      copy_failed: '复制失败。请选中完整值并手动复制。'
     },
     confidence_warn: {
       high: '模型分数较高，结果仅供参考',
@@ -191,17 +192,13 @@ const zh = {
         lens: '晶状体透明度',
         tissue: '眼周组织'
       },
-      appearance_high: '瞳孔明亮清澈，角膜透明有光泽，晶状体通透，眼周组织饱满有弹性。',
-      appearance_mid: '角膜略有浑浊，瞳孔仍可辨认，光泽度下降，眼周组织弹性减弱。',
-      appearance_low: '角膜严重浑浊发白，瞳孔模糊不可辨，组织松软塌陷，可能出现血丝。',
       trend_current: '当前等级',
       trend_confidence: '置信度',
       trend_note: '对照研究中的视觉等级参考样本。',
       standard_high: '高度新鲜：清澈明亮',
       standard_mid: '新鲜：轻微浑浊',
       standard_low: '不新鲜：浑浊发白',
-      standard_ref: '等级参考模板，不代表标准合格判定',
-      standard_desc: '本判定参照水产品鲜度感官评价标准，结合 AI 模型在 FishFreshNet 数据集上的训练经验，给出综合分级。'
+      standard_ref: '等级参考模板，不代表标准合格判定'
     },
     pdf: {
       title: '鲜眸检测报告',
@@ -265,7 +262,7 @@ const zh = {
     steps: [
       { num: '1', title: '上传鱼眼照片', text: '支持点击上传、拖拽、剪贴板粘贴三种方式，移动端还可直接调用相机拍照。JPG/PNG/WebP 格式，最大 25MB。' },
       { num: '2', title: 'AI 秒级分析', text: 'AI 分析鱼眼特征，给出高度新鲜 / 新鲜 / 不新鲜 三种结果，并同步生成可解释热力图展示判断依据。' },
-      { num: '3', title: '查看分析报告', text: '4-Tab 报告自由切换：概览（新鲜度等级 + 置信度）、AI 视觉（热力图对比）、详细报告、处理建议。' }
+      { num: '3', title: '查看分析报告', text: '在概览查看等级和置信度，在 AI 视觉分析对照热力图，在推理记录查看本次调用信息。' }
     ],
     faqs: [
       { q: '支持哪些图片格式？', a: '支持 JPG / PNG / WebP 三种常见图片格式，单张图片最大 25MB。建议使用原图上传，避免过度压缩导致鱼眼细节丢失。' },
@@ -535,7 +532,7 @@ const zh = {
       { icon: '◌', title: '灵感诞生', text: '从菜市场买鱼的真实痛点出发，发现鱼眼是反映新鲜度的重要视觉信号。' },
       { icon: '◎', title: '独立研究', text: '设计 EfficientNet-B0 + CBAM 架构，构建 MFED 数据集并按 GB 2733-2015 标注。' },
       { icon: '◈', title: '后端开发', text: 'FastAPI + PyTorch 推理服务部署至 Hugging Face Spaces，支持 V1/V2 与 Grad-CAM。' },
-      { icon: '✦', title: '前端迭代', text: '完成深海动态主题、4-Tab 报告、移动端适配与 PWA 离线缓存。' },
+      { icon: '✦', title: '前端迭代', text: '完成深海动态主题、分析报告、移动端适配与 PWA 离线缓存。' },
       { icon: '⌁', title: '产品化打磨', text: '从能用的 Demo 进化为包含历史记录、低置信度提示和可解释报告的产品。' }
     ],
     social_title: '社会价值',

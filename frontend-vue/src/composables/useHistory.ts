@@ -81,13 +81,16 @@ function normalizeRecord(raw: unknown, favoriteIds: Set<string>, legacy: boolean
         all_probabilities: nestedPrediction.all_probabilities ?? nestedPrediction.probabilityValues ?? source.probabilityValues ?? source.probabilities,
         description: nestedPrediction.description ?? source.description,
         model_version: nestedPrediction.model_version ?? nestedPrediction.modelVersion ?? source.modelVersion,
-        timestamp: nestedPrediction.timestamp ?? source.timestamp
+        // Older migrations could copy the history save time into the prediction.
+        timestamp: nestedPrediction.timestamp === source.timestamp ? '' : nestedPrediction.timestamp
       }, 'v2', '')
     : undefined
   const recordedModel = nestedPrediction.model_version ?? nestedPrediction.modelVersion ?? source.modelVersion
   if (prediction && (typeof recordedModel !== 'string' || !recordedModel.trim())) prediction.model_version = ''
   const data = source.data ?? source.thumbnail
   if ((!data || typeof data !== 'string') && !prediction) return null
+  const rawDuration = source.duration ?? source.processingTime
+  const duration = typeof rawDuration === 'number' || typeof rawDuration === 'string' ? Number(rawDuration) : NaN
   const rawProvenance = source.provenance && typeof source.provenance === 'object' ? source.provenance as Record<string, unknown> : null
   const provenance: RequestProvenance | undefined = rawProvenance ? {
     requestedAt: typeof rawProvenance.requestedAt === 'string' ? rawProvenance.requestedAt : '',
@@ -100,7 +103,7 @@ function normalizeRecord(raw: unknown, favoriteIds: Set<string>, legacy: boolean
   return {
     id,
     data: typeof data === 'string' ? data : '',
-    duration: Number(source.duration ?? source.processingTime ?? 0) || 0,
+    duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
     timestamp: String(source.timestamp ?? prediction?.timestamp ?? ''),
     favorite: Boolean(source.favorite) || ((legacy || source.favorite == null) && favoriteIds.has(id)),
     prediction,

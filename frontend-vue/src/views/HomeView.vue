@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // 鲜眸 FreshEye · 首页检测视图
-// Hero（动态鱼眼 + countUp）+ 上传区（拖拽/粘贴/拍照/示例）+ 4-Tab 分析报告
+// Hero（动态鱼眼 + countUp）+ 上传区（拖拽/粘贴/拍照/示例）+ 分析报告
 // + 历史记录（搜索/过滤/收藏）+ PDF 导出 + 骨架屏 + 新手引导
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { useI18n } from '@/i18n'
 import { useToast } from '@/composables/useToast'
 import { useHistory } from '@/composables/useHistory'
@@ -15,6 +15,8 @@ import { useMotionPreference } from '@/composables/useMotionPreference'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
 import ModelStatusCard from '@/components/ModelStatusCard.vue'
 import GradCamComparisonCard from '@/components/GradCamComparisonCard.vue'
+import InferenceDetails from '@/components/InferenceDetails.vue'
+import type { PdfReportInput } from '@/utils/pdfReport'
 
 const CameraCaptureDialog = defineAsyncComponent(() => import('@/components/CameraCaptureDialog.vue'))
 
@@ -74,8 +76,7 @@ const lastOriginalImage = ref<string>('')
 const lastOriginalBlob = ref<Blob | null>(null)
 const comparisonImage = ref('')
 const comparisonKey = ref('')
-const lastDuration = ref<number>(0)
-const lastTimestamp = ref<string>('')
+const lastDuration = ref<number>()
 const lastProvenance = ref<RequestProvenance | undefined>()
 const lastImageOrigin = ref<'current' | 'history'>('current')
 const serviceReadiness = ref<ServiceReadiness | null>(null)
@@ -97,13 +98,9 @@ const lowConfidenceDialogTitleId = 'home-low-confidence-dialog-title'
 const lowConfidenceDialogDescriptionId = 'home-low-confidence-dialog-description'
 
 // ============ Tab ============
-const activeTab = ref(0)
-const tabs = computed(() => [
-  t('home.result.tabs.overview'),
-  t('home.result.tabs.vision'),
-  t('home.result.tabs.detail'),
-  t('home.result.tabs.advice')
-])
+const resultTabs = ['overview', 'vision', 'inference'] as const
+type ResultTab = typeof resultTabs[number]
+const activeTab = ref<ResultTab>('overview')
 
 // ============ 历史记录 ============
 const searchQuery = ref('')
@@ -133,29 +130,6 @@ const filteredHistory = computed(() => {
 function setComparisonImage(source: Blob | string | null): void {
   if (comparisonImage.value.startsWith('blob:')) URL.revokeObjectURL(comparisonImage.value)
   comparisonImage.value = source instanceof Blob ? URL.createObjectURL(source) : source ?? ''
-}
-
-// ============ 手风琴 ============
-const accordions = reactive<Record<string, boolean>>({
-  appearance: true,
-  trend: false,
-  standard: false,
-  storage: true,
-  consumption: false,
-  processing: false,
-  safety: false,
-  best: false
-})
-const detailAccordionKeys = ['appearance', 'trend', 'standard'] as const
-const adviceAccordionKeys = ['storage', 'consumption', 'processing', 'safety', 'best'] as const
-
-function toggleAccordion(key: string): void {
-  const shouldOpen = !accordions[key]
-  const group = detailAccordionKeys.includes(key as typeof detailAccordionKeys[number])
-    ? detailAccordionKeys
-    : adviceAccordionKeys
-  group.forEach((item) => { accordions[item] = false })
-  accordions[key] = shouldOpen
 }
 
 // ============ Hero 鱼眼 ============
@@ -221,11 +195,10 @@ function resetPreparedFile(message = ''): void {
   lastOriginalImage.value = ''
   lastOriginalBlob.value = null
   setComparisonImage(null)
-  lastDuration.value = 0
-  lastTimestamp.value = ''
+  lastDuration.value = undefined
   lastProvenance.value = undefined
   lastImageOrigin.value = 'current'
-  activeTab.value = 0
+  activeTab.value = 'overview'
   errorMsg.value = message
 }
 
@@ -281,11 +254,10 @@ async function preparePhoto(source: File | HTMLCanvasElement, generation: number
     lastOriginalImage.value = ''
     lastOriginalBlob.value = null
     setComparisonImage(null)
-    lastDuration.value = 0
-    lastTimestamp.value = ''
+    lastDuration.value = undefined
     lastProvenance.value = undefined
     lastImageOrigin.value = 'current'
-    activeTab.value = 0
+    activeTab.value = 'overview'
   } catch {
     if (generation === fileGeneration) {
       resetPreparedFile(t('home.errors.preprocess'))
@@ -455,8 +427,7 @@ async function analyze(): Promise<void> {
     lastDuration.value = duration
     lastProvenance.value = provenance
     lastImageOrigin.value = 'current'
-    lastTimestamp.value = provenance?.requestedAt || ''
-    activeTab.value = 0
+    activeTab.value = 'overview'
     const lvl = confidenceLevel(prediction.confidence_score)
     if (lvl === 'low') showLowConfidenceModal.value = true
     await addHistoryRecord(sourceThumbnailDataUrl, duration, prediction, heatmap_image,
@@ -524,12 +495,12 @@ function loadHistoryRecord(rec: HistoryRecord): void {
     lastOriginalImage.value = rec.data
     lastOriginalBlob.value = null
     setComparisonImage(rec.comparisonFrame === 'full-frame' ? rec.data : null)
-    comparisonKey.value = `history:${rec.id}`
+    const historyKey = `history:${rec.id}`
+    if (comparisonKey.value !== historyKey) activeTab.value = 'overview'
+    comparisonKey.value = historyKey
     lastDuration.value = rec.duration
     lastProvenance.value = rec.provenance
     lastImageOrigin.value = 'history'
-    lastTimestamp.value = rec.provenance?.requestedAt || ''
-    activeTab.value = 0
     previewUrl.value = rec.data
     errorMsg.value = ''
     nextTick(() => {
@@ -557,26 +528,23 @@ function onToggleFavorite(id: string, e: Event): void {
 }
 
 // ============ Tab 键盘导航 ============
+function activateResultTab(tab: ResultTab, focus = false): void {
+  activeTab.value = tab
+  if (focus) nextTick(() => document.getElementById(`result-tab-${tab}`)?.focus())
+}
+
 function onTabKeydown(e: KeyboardEvent): void {
-  const count = tabs.value.length
-  let next = activeTab.value
-  if (e.key === 'ArrowRight') {
-    next = (activeTab.value + 1) % count
-    e.preventDefault()
-  } else if (e.key === 'ArrowLeft') {
-    next = (activeTab.value - 1 + count) % count
-    e.preventDefault()
-  } else if (e.key === 'Home') {
-    next = 0
-    e.preventDefault()
-  } else if (e.key === 'End') {
-    next = count - 1
-    e.preventDefault()
+  const index = resultTabs.indexOf(activeTab.value)
+  let next: ResultTab
+  switch (e.key) {
+    case 'ArrowRight': next = resultTabs[(index + 1) % resultTabs.length]; break
+    case 'ArrowLeft': next = resultTabs[(index + resultTabs.length - 1) % resultTabs.length]; break
+    case 'Home': next = resultTabs[0]; break
+    case 'End': next = resultTabs[resultTabs.length - 1]; break
+    default: return
   }
-  if (next !== activeTab.value) {
-    activeTab.value = next
-    nextTick(() => document.getElementById(`tab-${next}`)?.focus())
-  }
+  e.preventDefault()
+  activateResultTab(next, true)
 }
 
 // ============ Hero 鱼眼追踪 ============
@@ -687,21 +655,6 @@ function relativeTime(iso: string): string {
   return new Date(iso).toLocaleDateString(locale.value === 'zh' ? 'zh-CN' : 'en-US')
 }
 
-const resultCreatedAtDisplay = computed(() => {
-  const value = lastProvenance.value?.resultCreatedAt || ''
-  if (!value) return t('home.provenance.unknown')
-  return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
-    ? value
-    : `${value} (${t('home.provenance.timezone_unknown')})`
-})
-
-const cacheStatusDisplay = computed(() => {
-  const status = lastProvenance.value?.cacheStatus
-  if (status === 'hit') return t('home.provenance.cache_hit')
-  if (status === 'miss') return t('home.provenance.cache_miss')
-  return t('home.provenance.unknown')
-})
-
 // ============ 置信度仪表盘 ============
 const gaugeRadius = 52
 const gaugeCircumference = 2 * Math.PI * gaugeRadius
@@ -724,7 +677,7 @@ const probEntries = computed(() => {
   })
 })
 
-// ============ 详细报告内容 ============
+// ============ 导出报告的等级说明 ============
 const detailSections = computed(() => {
   const lvl = lastResult.value?.freshness_level
   const conf = lastResult.value?.confidence_score ?? 0
@@ -769,7 +722,7 @@ const detailSections = computed(() => {
   ]
 })
 
-// ============ 处理建议 ============
+// ============ 导出报告的处理建议 ============
 const adviceSections = computed(() => {
   if (!lastResult.value || confidenceLevel(lastResult.value.confidence_score) === 'low') return []
   return [
@@ -803,20 +756,17 @@ async function exportPDF(): Promise<void> {
     return
   }
   const current = lastResult.value
-  const { buildReportHtml } = await import('@/utils/pdfReport')
-  const originalImage = lastOriginalBlob.value
-    ? await blobToDataUrl(lastOriginalBlob.value)
-    : lastOriginalImage.value
-  const report = buildReportHtml({
+  const originalBlob = lastOriginalBlob.value
+  const reportInput: PdfReportInput = {
     locale: locale.value,
     prediction: current,
-    durationMs: lastDuration.value,
+    durationMs: lastDuration.value ?? 0,
     timestamp: lastProvenance.value?.requestedAt || '',
     modelVersion: current.model_version,
     modelDisplayName: modelDisplayName(current.model_version),
     imageOrigin: lastImageOrigin.value,
     provenance: lastProvenance.value,
-    originalImage,
+    originalImage: lastOriginalImage.value,
     heatmapImage: lastHeatmap.value,
     localizedDescription: detailSections.value[1]?.desc,
     detailSections: detailSections.value,
@@ -857,7 +807,10 @@ async function exportPDF(): Promise<void> {
       lowConfidence: t('home.result.unreliable'),
       probabilityLabels: [t('home.result.high'), t('home.result.mid'), t('home.result.low')]
     }
-  })
+  }
+  const { buildReportHtml } = await import('@/utils/pdfReport')
+  if (originalBlob) reportInput.originalImage = await blobToDataUrl(originalBlob)
+  const report = buildReportHtml(reportInput)
   const win = window.open('', '_blank')
   if (!win) {
     toast.error(t('home.pdf.popup_error'))
@@ -1227,66 +1180,64 @@ function closeLowConfidenceModal(): void {
       <button class="warning-dismiss" type="button" :aria-label="t('home.result.close_warning')" @click="showLowWarning = false">✕</button>
     </div>
 
-    <div class="result-primary-card glass-card">
-      <figure v-if="lastOriginalImage || previewUrl" class="result-photo">
-        <img :src="lastOriginalImage || previewUrl" :alt="t('home.upload.preview_alt')" />
-        <figcaption>{{ t(lastImageOrigin === 'history' ? 'home.provenance.history_image' : 'home.provenance.current_image') }}</figcaption>
-      </figure>
-      <figure v-else class="result-photo result-photo-empty">
-        <figcaption>{{ t('home.pdf.no_image') }}</figcaption>
-      </figure>
-      <div class="result-primary-copy">
-        <span class="result-kicker">{{ t('home.result.result_kicker') }}</span>
-        <div class="freshness-card" :class="`freshness-${confidenceLevel(lastResult.confidence_score) === 'low' ? 'all' : freshnessMeta(lastResult.freshness_level).key}`">
-          <span class="freshness-indicator" aria-hidden="true"></span>
-          <div><strong>{{ confidenceLevel(lastResult.confidence_score) === 'low' ? t('home.result.unreliable') : freshnessMeta(lastResult.freshness_level).label }}</strong></div>
-        </div>
-        <div class="result-action-block">
-          <span class="result-action-label">{{ t('home.result.result_action_label') }}</span>
-          <p class="result-action">{{ resultActionText }}</p>
-          <div class="result-primary-links" :aria-label="t('home.result.tabs.overview')">
-            <button class="result-link" type="button" @click="activeTab = 1">{{ t('home.result.show_details') }} →</button>
-            <button class="result-link result-link-muted" type="button" @click="activeTab = 3">{{ t('home.result.show_advice') }} →</button>
-          </div>
-        </div>
-      </div>
-      <div class="result-primary-confidence">
-        <span class="panel-title">{{ t('home.result.confidence') }}</span>
-        <div class="primary-gauge-wrap">
-          <svg class="primary-gauge" viewBox="0 0 120 120" width="140" height="140" aria-hidden="true">
-            <circle cx="60" cy="60" :r="gaugeRadius" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10" />
-            <circle
-              cx="60" cy="60" :r="gaugeRadius" fill="none" :stroke="gaugeColor" stroke-width="10"
-              stroke-linecap="round" :stroke-dasharray="gaugeCircumference" :stroke-dashoffset="gaugeOffset"
-              transform="rotate(-90 60 60)" class="gauge-arc"
-            />
-            <text x="60" y="57" text-anchor="middle" dominant-baseline="central" class="primary-gauge-num">
-              {{ Math.round((lastResult.confidence_score ?? 0) * 100) }}%
-            </text>
-            <text x="60" y="75" text-anchor="middle" class="primary-gauge-cap">{{ t('home.result.confidence_model_score') }}</text>
-          </svg>
-        </div>
-        <small>{{ t('home.result.score_rule') }}</small>
-      </div>
-    </div>
-
-    <!-- Tabs -->
-    <div class="tabs" role="tablist" @keydown="onTabKeydown">
+    <div class="tabs" role="tablist" :aria-label="t('home.result.report_title')" @keydown="onTabKeydown">
       <button
-        v-for="(tab, i) in tabs"
-        :key="i"
+        v-for="tab in resultTabs"
+        :key="tab"
+        :id="`result-tab-${tab}`"
         type="button"
         role="tab"
-        :id="`tab-${i}`"
-        :aria-selected="activeTab === i"
-        :tabindex="activeTab === i ? 0 : -1"
-        :class="['tab', { active: activeTab === i }]"
-        @click="activeTab = i"
-      >{{ tab }}</button>
+        :aria-controls="`result-panel-${tab}`"
+        :aria-selected="activeTab === tab"
+        :tabindex="activeTab === tab ? 0 : -1"
+        :class="['tab', { active: activeTab === tab }]"
+        @click="activateResultTab(tab)"
+      >{{ t(`home.result.tabs.${tab}`) }}</button>
     </div>
 
-    <!-- Tab 1: 概览（等级与置信度已由首屏主卡承载，此处只保留概率分布与元信息） -->
-    <div v-show="activeTab === 0" role="tabpanel" aria-labelledby="tab-0" class="tab-panel">
+    <div v-show="activeTab === 'overview'" id="result-panel-overview" role="tabpanel" aria-labelledby="result-tab-overview" class="tab-panel">
+      <div class="result-primary-card glass-card">
+        <figure v-if="lastOriginalImage || previewUrl" class="result-photo">
+          <img :src="lastOriginalImage || previewUrl" :alt="t('home.upload.preview_alt')" />
+          <figcaption>{{ t(lastImageOrigin === 'history' ? 'home.provenance.history_image' : 'home.provenance.current_image') }}</figcaption>
+        </figure>
+        <figure v-else class="result-photo result-photo-empty">
+          <figcaption>{{ t('home.pdf.no_image') }}</figcaption>
+        </figure>
+        <div class="result-primary-copy">
+          <span class="result-kicker">{{ t('home.result.result_kicker') }}</span>
+          <div class="freshness-card" :class="`freshness-${confidenceLevel(lastResult.confidence_score) === 'low' ? 'all' : freshnessMeta(lastResult.freshness_level).key}`">
+            <span class="freshness-indicator" aria-hidden="true"></span>
+            <div><strong>{{ confidenceLevel(lastResult.confidence_score) === 'low' ? t('home.result.unreliable') : freshnessMeta(lastResult.freshness_level).label }}</strong></div>
+          </div>
+          <div class="result-action-block">
+            <span class="result-action-label">{{ t('home.result.result_action_label') }}</span>
+            <p class="result-action">{{ resultActionText }}</p>
+            <button class="result-link" type="button" @click="activateResultTab('vision', true)">
+              {{ t('home.result.show_details') }} <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+        <div class="result-primary-confidence">
+          <span class="panel-title">{{ t('home.result.confidence') }}</span>
+          <div class="primary-gauge-wrap">
+            <svg class="primary-gauge" viewBox="0 0 120 120" width="140" height="140" aria-hidden="true">
+              <circle cx="60" cy="60" :r="gaugeRadius" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10" />
+              <circle
+                cx="60" cy="60" :r="gaugeRadius" fill="none" :stroke="gaugeColor" stroke-width="10"
+                stroke-linecap="round" :stroke-dasharray="gaugeCircumference" :stroke-dashoffset="gaugeOffset"
+                transform="rotate(-90 60 60)" class="gauge-arc"
+              />
+              <text x="60" y="57" text-anchor="middle" dominant-baseline="central" class="primary-gauge-num">
+                {{ Math.round((lastResult.confidence_score ?? 0) * 100) }}%
+              </text>
+              <text x="60" y="75" text-anchor="middle" class="primary-gauge-cap">{{ t('home.result.confidence_model_score') }}</text>
+            </svg>
+          </div>
+          <small>{{ t('home.result.score_rule') }}</small>
+        </div>
+      </div>
+
       <div class="prob-card glass-card">
         <h3 class="block-title">{{ t('home.result.distribution') }}</h3>
         <div v-for="p in probEntries" :key="p.level" class="prob-row">
@@ -1297,25 +1248,9 @@ function closeLowConfidenceModal(): void {
           <span class="prob-val">{{ (p.value * 100).toFixed(1) }}%</span>
         </div>
       </div>
-
-      <div class="result-meta">
-        <span><em>{{ t('home.result.model') }}</em>{{ modelDisplayName(lastResult.model_version) }}</span>
-        <span><em>{{ t('home.result.duration') }}</em>{{ lastDuration }}ms</span>
-        <span><em>{{ t('home.provenance.request_time') }}</em>{{ lastTimestamp || t('home.provenance.unknown') }}</span>
-      </div>
-      <details class="result-provenance">
-        <summary>{{ t('home.provenance.details_title') }}</summary>
-        <dl>
-          <div><dt>{{ t('home.provenance.result_time') }}</dt><dd>{{ resultCreatedAtDisplay }}</dd></div>
-          <div><dt>{{ t('home.provenance.cache') }}</dt><dd>{{ cacheStatusDisplay }}</dd></div>
-          <div><dt>{{ t('home.provenance.service_revision') }}</dt><dd>{{ lastProvenance?.serviceRevision || t('home.provenance.unknown') }}</dd></div>
-          <div><dt>{{ t('home.provenance.weights_revision') }}</dt><dd>{{ lastProvenance?.weightsSha256 || t('home.provenance.unknown') }}</dd></div>
-        </dl>
-      </details>
     </div>
 
-    <!-- Tab 2: AI 视觉分析 -->
-    <div v-show="activeTab === 1" role="tabpanel" aria-labelledby="tab-1" class="tab-panel">
+    <div v-show="activeTab === 'vision'" id="result-panel-vision" role="tabpanel" aria-labelledby="result-tab-vision" class="tab-panel">
       <GradCamComparisonCard
         :key="comparisonKey"
         :original="comparisonImage || lastOriginalImage"
@@ -1324,81 +1259,13 @@ function closeLowConfidenceModal(): void {
       />
     </div>
 
-    <!-- Tab 3: 详细报告 -->
-    <div v-show="activeTab === 2" role="tabpanel" aria-labelledby="tab-2" class="tab-panel">
-      <div
-        v-for="sec in detailSections"
-        :key="sec.key"
-        class="accordion"
-        :class="{ 'is-open': accordions[sec.key] }"
-      >
-        <button
-          :id="`detail-toggle-${sec.key}`"
-          class="accordion-head"
-          type="button"
-          :aria-expanded="accordions[sec.key]"
-          :aria-controls="`detail-panel-${sec.key}`"
-          @click="toggleAccordion(sec.key)"
-        >
-          <span class="accordion-title">{{ sec.title }}</span>
-          <span class="accordion-chevron" aria-hidden="true"></span>
-        </button>
-        <div
-          :id="`detail-panel-${sec.key}`"
-          class="accordion-body"
-          role="region"
-          :aria-labelledby="`detail-toggle-${sec.key}`"
-          :aria-hidden="!accordions[sec.key]"
-          :inert="!accordions[sec.key]"
-        >
-          <div class="accordion-inner">
-            <p class="sec-desc">{{ sec.desc }}</p>
-            <ul class="sec-items">
-              <li v-for="(it, i) in sec.items" :key="i">{{ it }}</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tab 4: 处理建议 -->
-    <div v-show="activeTab === 3" role="tabpanel" aria-labelledby="tab-3" class="tab-panel">
-      <div
-        v-for="(a, index) in adviceSections"
-        :key="a.key"
-        class="accordion"
-        :class="{ 'is-open': accordions[a.key] }"
-      >
-        <button
-          :id="`advice-toggle-${a.key}`"
-          class="accordion-head"
-          type="button"
-          :aria-expanded="accordions[a.key]"
-          :aria-controls="`advice-panel-${a.key}`"
-          @click="toggleAccordion(a.key)"
-        >
-          <span class="accordion-title">
-            <span class="advice-index" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
-            {{ a.title }}
-          </span>
-          <span class="accordion-chevron" aria-hidden="true"></span>
-        </button>
-        <div
-          :id="`advice-panel-${a.key}`"
-          class="accordion-body"
-          role="region"
-          :aria-labelledby="`advice-toggle-${a.key}`"
-          :aria-hidden="!accordions[a.key]"
-          :inert="!accordions[a.key]"
-        >
-          <div class="accordion-inner">
-            <p v-if="a.desc" class="sec-desc">{{ a.desc }}</p>
-            <ul v-if="a.items?.length" class="advice-items">
-              <li v-for="(item, i) in a.items" :key="i">{{ item }}</li>
-            </ul>
-          </div>
-        </div>
-      </div>
+    <div v-show="activeTab === 'inference'" id="result-panel-inference" role="tabpanel" aria-labelledby="result-tab-inference" class="tab-panel" tabindex="0">
+      <InferenceDetails
+        :model="lastResult.model_version ? modelDisplayName(lastResult.model_version) : ''"
+        :duration="lastDuration"
+        :provenance="lastProvenance"
+        :result-time="lastResult.timestamp"
+      />
     </div>
   </section>
 
@@ -1634,7 +1501,6 @@ function closeLowConfidenceModal(): void {
 .upload-text { font-size: 17px; font-weight: 600; color: var(--foam); margin: 0 0 var(--space-2); }
 .upload-meta { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.7; }
 .privacy-note { margin: 12px auto 0; max-width: 560px; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
-.result-provenance summary { color: var(--aqua); cursor: pointer; font-weight: 650; }
 .upload-cta-group { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: var(--space-4); }
 .upload-cta {
   padding: 10px 22px; min-height: 44px; border-radius: var(--radius-md);
@@ -1830,18 +1696,18 @@ function closeLowConfidenceModal(): void {
 .freshness-high .freshness-indicator, .freshness-mid .freshness-indicator, .freshness-low .freshness-indicator { background: currentColor; }
 .result-action-block { margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(189, 246, 239, 0.14); }
 .result-action { margin: 7px 0 0; max-width: 46em; color: var(--foam); font-size: 15px; line-height: 1.7; }
-.result-primary-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 16px; }
 .result-link {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-1);
   min-height: 44px;
-  padding: 10px 0;
+  margin-top: var(--space-2);
+  padding: var(--space-2) 0;
   color: var(--aqua);
   font-size: 13px;
   font-weight: 700;
 }
 .result-link:hover { color: var(--foam); }
-.result-link-muted { color: var(--muted); }
 .result-primary-confidence { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 16px; border: 1px solid rgba(189, 246, 239, 0.1); border-radius: var(--radius-lg); background: rgba(0, 8, 20, 0.34); }
 .result-primary-confidence .panel-title { margin-bottom: 8px; color: var(--foam); font-size: 14px; font-weight: 700; }
 .primary-gauge-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -1851,25 +1717,25 @@ function closeLowConfidenceModal(): void {
 
 /* ============ Tabs ============ */
 .tabs {
-  display: flex; gap: 4px; padding: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1); padding: var(--space-1);
   border-radius: var(--radius-md); background: var(--card);
   border: 1px solid var(--border); margin-bottom: var(--space-4);
-  overflow-x: auto;
 }
 .tab {
-  flex: 1; min-width: 80px; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-sm);
+  min-width: 0; min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   font-size: 13.5px; font-weight: 600; color: var(--muted);
   border: 1px solid transparent;
   transition: color var(--transition), background var(--transition), border-color var(--transition);
-  white-space: nowrap;
+  line-height: 1.25;
 }
 .tab:hover { color: var(--foam); background: var(--card-hover); }
 .tab.active {
-  color: var(--foam);
-  background: rgba(39, 208, 196, 0.16);
-  border-color: rgba(39, 208, 196, 0.42);
+  color: var(--aqua);
+  background: var(--card-hover);
+  border-color: var(--border-hover);
 }
-.tab-panel { animation: fadeUp 0.4s var(--ease-decel) both; }
+.tab-panel { animation: fadeUp var(--motion-standard) var(--ease-decel) both; }
 
 /* ============ 概览 ============ */
 .gauge-arc { transition: stroke-dashoffset 1s var(--ease-decel); }
@@ -1884,19 +1750,6 @@ function closeLowConfidenceModal(): void {
 .prob-bar { height: 10px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .prob-fill { height: 100%; border-radius: 999px; transition: width 0.8s var(--ease-decel); }
 .prob-val { font-size: 12.5px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-
-.result-meta {
-  display: flex; flex-wrap: wrap; gap: 6px 20px;
-  color: var(--muted); font-size: 12.5px;
-}
-.result-meta span { display: inline-flex; align-items: baseline; gap: 6px; }
-.result-meta em { font-style: normal; opacity: .75; }
-.result-meta span { overflow-wrap: anywhere; }
-.result-provenance { margin: -8px 0 var(--space-4); color: var(--muted); font-size: 12px; }
-.result-provenance dl { display: grid; gap: 5px; margin: 8px 0 0; }
-.result-provenance dl > div { display: grid; grid-template-columns: minmax(140px, auto) minmax(0, 1fr); gap: 8px; }
-.result-provenance dt { color: var(--muted); }
-.result-provenance dd { margin: 0; color: var(--foam); overflow-wrap: anywhere; }
 
 /* ============ 空状态 ============ */
 .empty-state {
@@ -2025,8 +1878,7 @@ function closeLowConfidenceModal(): void {
   .result-primary-card { grid-template-columns: 1fr; padding: 18px 16px; gap: 16px; }
   .result-photo { width: 100%; max-width: 220px; margin-inline: auto; }
   .result-primary-confidence { grid-column: auto; padding: 14px 10px; }
-  .tabs { gap: 2px; padding: 3px; }
-  .tab { min-width: 64px; padding: 9px 8px; font-size: 12.5px; }
+  .tab { padding-inline: var(--space-1); font-size: 12.5px; }
   .history-thumb { width: 40px; height: 40px; }
   .history-time { display: none; }
   .preview-actions { flex-direction: column; }
