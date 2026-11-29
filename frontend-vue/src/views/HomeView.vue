@@ -1168,11 +1168,6 @@ function closeLowConfidenceModal(): void {
       </div>
     </div>
 
-    <details class="privacy-details">
-      <summary>{{ t('home.upload.privacy_details_title') }}</summary>
-      <p>{{ t('home.upload.privacy_details') }}</p>
-    </details>
-
     <p v-if="errorMsg && !previewUrl" class="error-msg upload-error">{{ errorMsg }}</p>
 
     <!-- 示例图片 -->
@@ -1705,9 +1700,7 @@ function closeLowConfidenceModal(): void {
 .upload-text { font-size: 17px; font-weight: 600; color: var(--foam); margin: 0 0 var(--space-2); }
 .upload-meta { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.7; }
 .privacy-note { margin: 12px auto 0; max-width: 560px; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
-.privacy-details { max-width: 720px; margin: 12px auto var(--space-4); padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--muted); font-size: 12px; line-height: 1.65; }
-.privacy-details summary, .result-provenance summary { color: var(--aqua); cursor: pointer; font-weight: 650; }
-.privacy-details p { margin: 9px 0 0; }
+.result-provenance summary { color: var(--aqua); cursor: pointer; font-weight: 650; }
 .upload-cta-group { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: var(--space-4); }
 .upload-cta {
   padding: 10px 22px; min-height: 44px; border-radius: var(--radius-md);
