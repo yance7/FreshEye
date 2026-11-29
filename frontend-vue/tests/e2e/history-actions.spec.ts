@@ -71,6 +71,21 @@ test('reconfirms when another tab adds a record while the clear dialog is open',
   await expect(page.locator('.history-item')).toHaveCount(3)
 })
 
+test('rechecks persisted records even before a storage notification arrives', async ({ page }) => {
+  await seedHistory(page, 2)
+  await page.getByRole('button', { name: 'Clear All', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Clear history?' })
+  await expect(dialog).toContainText('2 records')
+  // A same-document write lets us test the stale view deterministically without waiting for a storage event.
+  await page.evaluate(() => {
+    const prior = JSON.parse(localStorage.getItem('fresheye-history')!)
+    localStorage.setItem('fresheye-history', JSON.stringify([...prior, { ...prior[0], id: 'not-yet-observed' }]))
+  })
+  await dialog.getByRole('button', { name: 'Clear All', exact: true }).click()
+  await expect(dialog).toContainText('3 records')
+  await expect(page.locator('.history-item')).toHaveCount(3)
+})
+
 test('keeps favorites and deletions consistent when storage write fails', async ({ page }) => {
   await seedHistory(page, 3)
   await page.evaluate(() => localStorage.setItem('test-history-write-blocked', '1'))
@@ -80,9 +95,24 @@ test('keeps favorites and deletions consistent when storage write fails', async 
   await rows.nth(1).getByRole('button', { name: 'Delete this result' }).click()
   await expect(rows).toHaveCount(3)
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await page.getByRole('main').getByRole('button', { name: 'Clear All', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Clear history?' })
+  await dialog.getByRole('button', { name: 'Clear All', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Could not save')
   await page.reload()
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(1).getByRole('button', { name: 'Favorites' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('shows the undo action in the mobile viewport after deleting a far-down record', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await seedHistory(page)
+  const rows = page.locator('.history-item')
+  await rows.last().getByRole('button', { name: 'Delete this result' }).click()
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  await expect(undo).toBeInViewport()
+  await undo.click()
+  await expect(rows).toHaveCount(20)
 })
 
 test('undoes only the most recent deletion and pauses while the undo button has focus', async ({ page }) => {

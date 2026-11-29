@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useHistory } from '@/composables/useHistory'
 import { HISTORY_KEY, LEGACY_FAVORITES_KEYS, LEGACY_HISTORY_KEYS } from '@/config'
 
@@ -12,11 +12,11 @@ beforeEach(() => {
 })
 
 describe('legacy history migration', () => {
-  it('reports storage failures instead of claiming records were cleared', () => {
+  it('reports storage failures instead of claiming records were cleared', async () => {
     initHistory()
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
     try {
-      expect(clearAllHistory()).toBe('failed')
+      expect(await clearAllHistory()).toBe('failed')
       expect(useHistory().storageError.value).toBe(true)
       expect(history.value.map(({ id }) => id)).toEqual(['legacy'])
       initHistory()
@@ -62,22 +62,22 @@ describe('legacy history migration', () => {
       expect(history.value).toHaveLength(1)
     } finally { vi.unstubAllGlobals() }
   })
-  it('keeps a cleared history empty across reloads', () => {
+  it('keeps a cleared history empty across reloads', async () => {
     initHistory()
     expect(history.value).toHaveLength(1)
-    clearAllHistory()
+    await clearAllHistory()
     initHistory()
     expect(history.value).toEqual([])
     expect(localStorage.getItem(HISTORY_KEY)).toBe('[]')
     for (const key of [...LEGACY_HISTORY_KEYS, ...LEGACY_FAVORITES_KEYS]) expect(localStorage.getItem(key)).toBeNull()
   })
 
-  it('reports legacy-key removal failures after clearing the current history', () => {
+  it('reports legacy-key removal failures after clearing the current history', async () => {
     initHistory()
     localStorage.setItem(LEGACY_HISTORY_KEYS[0], JSON.stringify([legacyRecord]))
     const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new DOMException('blocked', 'SecurityError') })
     try {
-      expect(clearAllHistory()).toBe('legacy-cleanup-failed')
+      expect(await clearAllHistory()).toBe('legacy-cleanup-failed')
       expect(useHistory().legacyCleanupFailed.value).toBe(true)
       expect(history.value).toEqual([])
       expect(localStorage.getItem(HISTORY_KEY)).toBe('[]')
@@ -86,17 +86,17 @@ describe('legacy history migration', () => {
     } finally { remove.mockRestore() }
   })
 
-  it('keeps the last legacy record deleted across reloads', () => {
+  it('keeps the last legacy record deleted across reloads', async () => {
     initHistory()
-    deleteHistory(legacyRecord.id)
+    await deleteHistory(legacyRecord.id)
     initHistory()
     expect(history.value).toEqual([])
   })
 
-  it('imports legacy favorites once and preserves an explicit unfavorite', () => {
+  it('imports legacy favorites once and preserves an explicit unfavorite', async () => {
     initHistory()
     expect(history.value[0].favorite).toBe(true)
-    toggleFavorite(legacyRecord.id)
+    await toggleFavorite(legacyRecord.id)
     initHistory()
     expect(history.value[0].favorite).toBe(false)
   })
@@ -123,6 +123,7 @@ describe('history mutations', () => {
       set src(_: string) { queueMicrotask(() => this.onerror?.()) }
     })
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it('keeps the same records and favorites when a write fails, including after reload', async () => {
     seed(['first', 'second'])
@@ -131,15 +132,14 @@ describe('history mutations', () => {
       throw new DOMException('full', 'QuotaExceededError')
     })
     try {
-      expect(toggleFavorite('first')).toBe(false)
+      expect(await toggleFavorite('first')).toBe(false)
       expect(existing.favorite).toBe(false)
-      expect(deleteHistory('second')).toBeNull()
+      expect(await deleteHistory('second')).toBeNull()
       expect(await addHistoryRecord(legacyRecord.data, 10)).toBeNull()
       expect(history.value.map(({ id }) => id)).toEqual(['first', 'second'])
       expect(storageError.value).toBe(true)
     } finally {
       write.mockRestore()
-      vi.unstubAllGlobals()
     }
     initHistory()
     expect(history.value.map(({ id, favorite }) => [id, favorite])).toEqual([['first', false], ['second', false]])
@@ -147,33 +147,49 @@ describe('history mutations', () => {
 
   it('restores only the deleted record at its prior position and preserves newer changes', async () => {
     seed(['first', 'second', 'third'])
-    const deleted = deleteHistory('second')!
-    expect(toggleFavorite('third')).toBe(true)
-    let inserted
-    try { inserted = await addHistoryRecord(legacyRecord.data, 10) }
-    finally { vi.unstubAllGlobals() }
-    expect(restoreHistoryRecord(deleted)).toBe('restored')
-    expect(restoreHistoryRecord(deleted)).toBe('already-present')
+    const deleted = (await deleteHistory('second'))!
+    expect(await toggleFavorite('third')).toBe(true)
+    const inserted = await addHistoryRecord(legacyRecord.data, 10)
+    expect(await restoreHistoryRecord(deleted)).toBe('restored')
+    expect(await restoreHistoryRecord(deleted)).toBe('already-present')
     expect(history.value.map(({ id }) => id)).toEqual([inserted?.id, 'first', 'second', 'third'])
     expect(history.value.at(-1)?.favorite).toBe(true)
     initHistory()
     expect(history.value.map(({ id }) => id)).toEqual([inserted?.id, 'first', 'second', 'third'])
   })
 
+  it('merges an undo with a persisted write that the current view has yet to observe', async () => {
+    seed(['first', 'second', 'third'])
+    const deleted = (await deleteHistory('second'))!
+    const external = [...history.value.map((record) => ({ ...record, favorite: true })), { ...legacyRecord, id: 'external', favorite: false }]
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(external))
+    expect(await restoreHistoryRecord(deleted)).toBe('restored')
+    expect(history.value.map(({ id, favorite }) => [id, favorite])).toEqual([
+      ['first', true], ['second', false], ['third', true], ['external', false]
+    ])
+  })
+
+  it('uses surviving anchors when other writes remove both immediate neighbors', async () => {
+    seed(['first', 'older', 'deleted', 'newer', 'last'])
+    const removed = (await deleteHistory('deleted'))!
+    await deleteHistory('older')
+    await deleteHistory('newer')
+    expect(await restoreHistoryRecord(removed)).toBe('restored')
+    expect(history.value.map(({ id }) => id)).toEqual(['first', 'deleted', 'last'])
+  })
+
   it('keeps all current records when a reversal would exceed the limit or cannot be stored', async () => {
     seed(Array.from({ length: 50 }, (_, index) => String(index)))
-    const deleted = deleteHistory('0')!
+    const deleted = (await deleteHistory('0'))!
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
     try {
-      expect(restoreHistoryRecord(deleted)).toBe('failed')
+      expect(await restoreHistoryRecord(deleted)).toBe('failed')
       expect(history.value).toHaveLength(49)
     } finally { write.mockRestore() }
-    let inserted
-    try { inserted = await addHistoryRecord(legacyRecord.data, 10) }
-    finally { vi.unstubAllGlobals() }
-    expect(restoreHistoryRecord(deleted)).toBe('full')
+    const inserted = await addHistoryRecord(legacyRecord.data, 10)
+    expect(await restoreHistoryRecord(deleted)).toBe('full')
     expect(history.value).toHaveLength(50)
     expect(history.value[0].id).toBe(inserted?.id)
   })
