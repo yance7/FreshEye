@@ -228,10 +228,10 @@ test('completes the mocked analysis workflow and protects interaction state', as
   await page.getByRole('tab', { name: '推理记录' }).click()
   await expect(page.getByRole('tabpanel', { name: '推理记录' })).toContainText('FishFreshNetV1')
 
-  const historyItem = page.locator('.history-open').first()
+  const historyItem = page.locator('.history-item').first()
   await expect(historyItem).toBeVisible()
   await expect(historyItem).toContainText('本次无法可靠分级')
-  await historyItem.click()
+  await historyItem.locator('.history-open').click()
   await expect(page.locator('.freshness-card')).toContainText('本次无法可靠分级')
   const reportPopup = page.waitForEvent('popup')
   await page.getByRole('button', { name: '导出 PDF 报告' }).click()
