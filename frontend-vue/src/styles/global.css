@@ -80,7 +80,7 @@
 
   --navbar-h: 64px;
   --navbar-content-max: 1504px;
-  --navbar-float-max: calc(var(--navbar-content-max) - 2 * var(--space-6));
+  --navbar-float-max: 1080px;
   --navbar-float-margin: var(--space-2);
   --navbar-float-gap: var(--space-4);
   --navbar-float-radius: 32px;
@@ -479,6 +479,8 @@ section { margin-bottom: var(--space-7); }
 .navbar {
   --navbar-inline-padding: var(--space-5);
   --navbar-inner-top: var(--safe-area-top);
+  --navbar-inner-side: max(-1px, calc((100vw - var(--navbar-content-max)) / 2 - 1px));
+  --navbar-inner-padding: max(var(--navbar-inline-padding), calc(var(--safe-area-inline) + var(--space-2)));
   position: fixed;
   top: 0; left: 0; right: 0;
   height: var(--navbar-rest-bottom);
@@ -490,7 +492,10 @@ section { margin-bottom: var(--space-7); }
     background-color var(--transition), border-color var(--transition), border-radius var(--transition), box-shadow var(--transition);
 }
 .navbar.is-scrolled {
+  --navbar-inline-padding: var(--space-5);
   --navbar-inner-top: 0px;
+  --navbar-inner-side: 0px;
+  --navbar-inner-padding: var(--navbar-inline-padding);
   /* Resolve all inset values to lengths before interpolation in WebKit. */
   --navbar-float-side: max(var(--navbar-float-margin), var(--safe-area-inline), calc((100vw - var(--navbar-float-max)) / 2));
   top: var(--navbar-float-top);
@@ -512,20 +517,20 @@ section { margin-bottom: var(--space-7); }
 }
 
 .navbar-inner {
-  /* Keep control positions tied to the viewport while the glass edge moves. */
+  /* Interpolate insets with the glass shell. The rest inset accounts for its 1px border. */
   position: absolute;
   top: var(--navbar-inner-top);
-  left: 50%;
-  transform: translateX(-50%);
+  left: var(--navbar-inner-side);
+  right: var(--navbar-inner-side);
   display: grid;
   grid-template-columns: minmax(max-content, 4fr) auto minmax(max-content, 5fr);
   align-items: center;
   column-gap: var(--space-4);
-  width: min(100vw, var(--navbar-content-max));
   height: calc(var(--navbar-h) - 2px);
-  padding-inline: max(var(--navbar-inline-padding), calc(var(--safe-area-inline) + var(--space-2)));
+  padding-inline: var(--navbar-inner-padding);
   pointer-events: none;
-  transition: top var(--transition);
+  transition: top var(--transition), left var(--transition), right var(--transition),
+    padding-inline-start var(--transition), padding-inline-end var(--transition);
 }
 .navbar-inner > * { pointer-events: auto; }
 
@@ -1133,7 +1138,7 @@ footer.competition-footer::before {
 }
 @media (max-width: 900px) {
   :root { --navbar-float-gap: var(--space-3); --navbar-float-radius: 24px; }
-  .navbar { --navbar-inline-padding: var(--space-4); }
+  .navbar, .navbar.is-scrolled { --navbar-inline-padding: var(--space-4); }
   .navbar-inner { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); }
   .nav-links { display: none; }
   .nav-toggle { display: flex; }
