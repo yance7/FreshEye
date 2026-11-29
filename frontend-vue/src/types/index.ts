@@ -57,6 +57,8 @@ export interface HistoryRecord {
   prediction?: PredictionResult
   /** 关联的热力图 */
   heatmap?: string
+  /** The thumbnail and uploaded image came from the same oriented, uncropped frame. */
+  comparisonFrame?: 'full-frame'
   provenance?: RequestProvenance
 }
 

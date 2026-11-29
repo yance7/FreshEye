@@ -105,6 +105,7 @@ function normalizeRecord(raw: unknown, favoriteIds: Set<string>, legacy: boolean
     favorite: Boolean(source.favorite) || ((legacy || source.favorite == null) && favoriteIds.has(id)),
     prediction,
     heatmap: String(source.heatmap ?? source.heatmapThumbnail ?? ''),
+    comparisonFrame: source.comparisonFrame === 'full-frame' ? 'full-frame' : undefined,
     provenance
   }
 }
@@ -163,7 +164,8 @@ async function addHistoryRecord(
   prediction?: PredictionResult,
   heatmap?: string,
   shouldSave: () => boolean = () => true,
-  provenance?: RequestProvenance
+  provenance?: RequestProvenance,
+  comparisonFrame?: HistoryRecord['comparisonFrame']
 ): Promise<HistoryRecord | null> {
   const [thumb, heatThumb] = await Promise.all([
     compressThumbnail(data),
@@ -178,6 +180,7 @@ async function addHistoryRecord(
     favorite: false,
     prediction,
     heatmap: heatThumb,
+    comparisonFrame,
     provenance
   }
   history.value.unshift(record)
