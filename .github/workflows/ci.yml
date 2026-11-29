@@ -1,0 +1,134 @@
+name: Pull request checks
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: classify-changes
+    runs-on: ubuntu-24.04
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+      backend: ${{ steps.diff.outputs.backend }}
+      evaluation: ${{ steps.diff.outputs.evaluation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Classify the full change set
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: python scripts/ci_changed_paths.py "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    name: frontend-check
+    if: ${{ !cancelled() }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a valid change list
+        if: needs.changes.result != 'success'
+        run: exit 1
+      - name: Explain unaffected check
+        if: needs.changes.outputs.frontend == 'false'
+        run: echo 'Skipped because the PR does not change frontend or shared configuration files.'
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.frontend == 'true'
+      - uses: actions/setup-node@v4
+        if: needs.changes.outputs.frontend == 'true'
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend-vue/package-lock.json
+      - name: Install frontend dependencies
+        if: needs.changes.outputs.frontend == 'true'
+        working-directory: frontend-vue
+        run: npm ci
+      - name: Run frontend tests
+        if: needs.changes.outputs.frontend == 'true'
+        working-directory: frontend-vue
+        run: npm test
+      - name: Typecheck frontend
+        if: needs.changes.outputs.frontend == 'true'
+        working-directory: frontend-vue
+        run: npm run typecheck
+
+  backend:
+    name: backend-check
+    if: ${{ !cancelled() }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a valid change list
+        if: needs.changes.result != 'success'
+        run: exit 1
+      - name: Explain unaffected check
+        if: needs.changes.outputs.backend == 'false'
+        run: echo 'Skipped because the PR does not change the API or shared configuration files.'
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.backend == 'true'
+        with:
+          sparse-checkout: |
+            /.github/workflows/ci.yml
+            /hf-space/
+            !/hf-space/src/storage/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        if: needs.changes.outputs.backend == 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            hf-space/requirements.txt
+            .github/workflows/ci.yml
+      - name: Install and verify CPU dependencies
+        if: needs.changes.outputs.backend == 'true'
+        run: |
+          python -m pip install 'torch==2.5.1+cpu' 'torchvision==0.20.1+cpu' --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          python -c "from pathlib import Path; import re; rows=Path('hf-space/requirements.txt').read_text().splitlines(keepends=True); Path('/tmp/fresheye-ci-requirements.txt').write_text(''.join(line for line in rows if not re.match(r'^\s*torch(?:vision)?\s*[<>=!~]', line)))"
+          python -m pip install -r /tmp/fresheye-ci-requirements.txt pytest
+          python -m pip check
+          python -c "import torch, torchvision; assert torch.version.cuda is None, torch.version.cuda; print(torch.__version__, torchvision.__version__, 'CPU')"
+      - name: Run backend tests with fixture models
+        if: needs.changes.outputs.backend == 'true'
+        run: python -m pytest hf-space/test_app.py -q
+
+  evaluation:
+    name: eval-check
+    if: ${{ !cancelled() }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a valid change list
+        if: needs.changes.result != 'success'
+        run: exit 1
+      - name: Explain unaffected check
+        if: needs.changes.outputs.evaluation == 'false'
+        run: echo 'Skipped because the PR does not change evaluation or shared configuration files.'
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.evaluation == 'true'
+        with:
+          sparse-checkout: models/evaluation
+      - uses: actions/setup-python@v5
+        if: needs.changes.outputs.evaluation == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install pytest
+        if: needs.changes.outputs.evaluation == 'true'
+        run: python -m pip install pytest
+      - name: Run evaluation tests
+        if: needs.changes.outputs.evaluation == 'true'
+        run: python -m pytest models/evaluation/test_evaluation.py -q

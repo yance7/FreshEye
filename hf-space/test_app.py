@@ -29,11 +29,31 @@ def fresh_rate_limiter(monkeypatch):
 
 
 @pytest.fixture(scope="module")
-def c():
-    """显式以上下文管理器创建 TestClient，保证 lifespan（模型加载）一定执行，
-    消除不同 starlette 版本下模块级 TestClient 是否运行 lifespan 的差异。"""
-    with TestClient(app) as client:
-        yield client
+def c(tmp_path_factory):
+    """Exercise the API using small deterministic local models and fixture weights."""
+    import torch
+    import app as service
+
+    class FixtureModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.features = torch.nn.Sequential(torch.nn.Conv2d(3, 3, 1, bias=False))
+            with torch.no_grad():
+                self.features[0].weight.copy_(torch.eye(3).reshape(3, 3, 1, 1))
+            self.requires_grad_(False)
+
+        def forward(self, image):
+            return self.features(image).mean(dim=(2, 3))
+
+    weight_dir = tmp_path_factory.mktemp('fixture-weights')
+    with pytest.MonkeyPatch.context() as patch:
+        for version in ('v1', 'v2'):
+            weights = weight_dir / f'fixture-{version}.weights'
+            weights.write_bytes(f'fixture-{version}'.encode())
+            patch.setattr(service, f'{version.upper()}_MODEL_PATH', str(weights))
+            patch.setattr(service, f'load_{version}_model', lambda dev: FixtureModel().to(dev).eval())
+        with TestClient(app) as client:
+            yield client
 
 
 def _make_test_image(format="JPEG", size=(100, 100), color=(80, 120, 160)):
