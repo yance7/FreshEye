@@ -110,7 +110,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function onBackdropClick(event: MouseEvent): void {
-  if (props.closeOnBackdrop && event.target === event.currentTarget) emit('close', 'backdrop')
+  if (props.open && props.closeOnBackdrop && event.target === event.currentTarget) emit('close', 'backdrop')
 }
 
 watch(() => props.open, (isOpen) => {

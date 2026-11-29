@@ -29,7 +29,7 @@ const { toast } = useToast()
 const { history, storageError, legacyCleanupFailed, initHistory, refreshStoredHistory, addHistoryRecord, deleteHistory,
   restoreHistoryRecord, clearAllHistory, toggleFavorite } = useHistory()
 const { checkModelReadiness, callPredictApi } = useApi()
-const { canHover, coarsePointer, allowDecorativeMotion } = useMotionPreference()
+const { canHover, coarsePointer, allowDecorativeMotion, reduceMotion } = useMotionPreference()
 const shouldTrackMouse = computed(() => canHover.value && !coarsePointer.value && allowDecorativeMotion.value)
 
 // ============ 模型版本（持久化） ============
@@ -433,7 +433,7 @@ async function loadSample(src: string): Promise<void> {
     if (validateFile(file) && await preparePhoto(file, generation)) {
       await nextTick()
       if (generation === fileGeneration) {
-        document.getElementById('preview-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        document.getElementById('preview-card')?.scrollIntoView({ behavior: reduceMotion.value ? 'instant' : 'smooth', block: 'center' })
       }
     }
   } catch {
@@ -537,13 +537,13 @@ function resetAll(): void {
 }
 
 function scrollToSection(id: string): void {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  document.getElementById(id)?.scrollIntoView({ behavior: reduceMotion.value ? 'instant' : 'smooth', block: 'start' })
 }
 
 function retryLowConfidence(): void {
   showLowConfidenceModal.value = false
   resetAll()
-  document.getElementById('uploadZone')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  scrollToSection('uploadZone')
 }
 
 // ============ 加载历史记录 ============
@@ -574,9 +574,7 @@ function loadHistoryRecord(rec: HistoryRecord): void {
     lastImageOrigin.value = 'history'
     previewUrl.value = rec.data
     errorMsg.value = ''
-    nextTick(() => {
-      document.getElementById('result-section')?.scrollIntoView({ behavior: 'smooth' })
-    })
+    nextTick(() => scrollToSection('result-section'))
     toast.info(t('home.history.title'))
   }
 }
@@ -708,6 +706,15 @@ function keepHistorySearchVisible(): void {
 function activateResultTab(tab: ResultTab, focus = false): void {
   activeTab.value = tab
   if (focus) nextTick(() => document.getElementById(`result-tab-${tab}`)?.focus())
+}
+
+function dismissConfidenceWarning(kind: 'mid' | 'low', event: MouseEvent): void {
+  const restoreFocus = document.activeElement === event.currentTarget
+  if (kind === 'mid') showMidWarning.value = false
+  else showLowWarning.value = false
+  if (restoreFocus) {
+    void nextTick(() => document.getElementById(`result-tab-${activeTab.value}`)?.focus({ preventScroll: true }))
+  }
 }
 
 function onTabKeydown(e: KeyboardEvent): void {
@@ -1164,7 +1171,7 @@ function closeLowConfidenceModal(): void {
   </Teleport>
 
   <!-- ============ Hero ============ -->
-  <section class="hero reveal" aria-labelledby="hero-title">
+  <section class="hero" aria-labelledby="hero-title">
     <div ref="heroEyeWrap" class="hero-eye-wrap" role="img" :aria-label="t('home.hero.title')">
       <svg class="hero-eye" viewBox="0 0 240 240" width="240" height="240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <defs>
@@ -1385,7 +1392,7 @@ function closeLowConfidenceModal(): void {
   </section>
 
   <!-- ============ 骨架屏 ============ -->
-  <section v-if="analyzing && !lastResult" class="reveal">
+  <section v-if="analyzing && !lastResult">
     <div class="section-head">
       <h2 class="section-title">{{ t('home.result.analyzing') }}</h2>
     </div>
@@ -1398,7 +1405,7 @@ function closeLowConfidenceModal(): void {
   </section>
 
   <!-- ============ 结果区 ============ -->
-  <section v-if="lastResult" id="result-section" class="reveal" :class="{ revealed: Boolean(lastResult) }">
+  <section v-if="lastResult" id="result-section">
     <div class="section-head">
       <h2 class="section-title">{{ t('home.result.report_title') }}</h2>
       <div class="result-toolbar">
@@ -1412,11 +1419,11 @@ function closeLowConfidenceModal(): void {
     <!-- 置信度横幅 -->
     <div v-if="confBannerType === 'mid' && showMidWarning" class="conf-banner mid">
       <span>{{ formatMessage('home.result.warning_mid', { confidence: Math.round((lastResult.confidence_score ?? 0) * 100) }) }}</span>
-      <button class="warning-dismiss" type="button" :aria-label="t('home.result.close_warning')" @click="showMidWarning = false">✕</button>
+      <button class="warning-dismiss" type="button" :aria-label="t('home.result.close_warning')" @click="dismissConfidenceWarning('mid', $event)">✕</button>
     </div>
     <div v-if="confBannerType === 'low' && showLowWarning && !showLowConfidenceModal" class="conf-banner low">
       <span>{{ formatMessage('home.result.warning_low', { confidence: Math.round((lastResult.confidence_score ?? 0) * 100) }) }}</span>
-      <button class="warning-dismiss" type="button" :aria-label="t('home.result.close_warning')" @click="showLowWarning = false">✕</button>
+      <button class="warning-dismiss" type="button" :aria-label="t('home.result.close_warning')" @click="dismissConfidenceWarning('low', $event)">✕</button>
     </div>
 
     <div class="tabs" role="tablist" :aria-label="t('home.result.report_title')" @keydown="onTabKeydown">
@@ -1509,7 +1516,7 @@ function closeLowConfidenceModal(): void {
   </section>
 
   <!-- ============ 历史记录 ============ -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 ref="historyHeading" class="section-title" tabindex="-1">{{ t('home.history.title') }} ({{ history.length }}/{{ MAX_HISTORY }})</h2>
       <button v-if="history.length" class="btn alt small" type="button" @click="requestClearHistory">{{ t('home.history.clear') }}</button>
@@ -1603,19 +1610,17 @@ function closeLowConfidenceModal(): void {
 <style scoped>
 /* ============ Hero ============ */
 .hero {
-  min-height: calc(62vh);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: var(--space-6) 0 var(--space-4);
+  padding: var(--space-3) 0 var(--space-4);
   gap: var(--space-3);
-  animation: fadeUp 0.9s ease both;
 }
 .hero-eye-wrap {
   position: relative;
-  width: clamp(160px, 22vw, 240px);
+  width: clamp(136px, 35vw, 232px);
   aspect-ratio: 1;
   margin-bottom: var(--space-2);
 }
@@ -1654,32 +1659,33 @@ function closeLowConfidenceModal(): void {
 @keyframes pulseGlow { 0%, 100% { opacity: 0.65; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
 .hero-title {
   font-family: var(--font-display);
-  font-size: clamp(28px, 6.2vw, 54px);
+  font-size: clamp(28px, 4.5vw, 56px);
   font-weight: 700;
   line-height: 1.24;
   letter-spacing: 0.01em;
-  margin: 0 0 var(--space-3);
-  color: #f2fafd;
+  margin: 0;
+  color: var(--page-title-color);
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.hero-desc { font-size: clamp(16px, 2.2vw, 20px); color: var(--muted); margin: 0 auto var(--space-5); max-width: 540px; }
+.hero-desc { font-size: clamp(15px, 1.45vw, 18px); color: var(--muted); margin: 0 0 var(--space-2); max-width: 53ch; }
 .hero-actions {
-  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
-  gap: 10px; margin: 0 0 var(--space-2);
+  display: flex; align-items: stretch; justify-content: center; flex-wrap: wrap;
+  gap: var(--space-2);
 }
 .hero-action-primary, .hero-action-secondary {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 44px; padding: 10px 18px; border-radius: var(--radius-md);
   font-size: 14px; font-weight: 700; text-decoration: none;
-  transition: transform var(--transition), background var(--transition), border-color var(--transition), box-shadow var(--transition);
+  transition: transform var(--transition-fast), background-color var(--transition-fast),
+    border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
-.hero-action-primary { gap: 12px; color: var(--ink); background: linear-gradient(135deg, var(--aqua), var(--sea)); box-shadow: 0 8px 22px rgba(39, 208, 196, 0.24); }
-.hero-action-primary:hover { box-shadow: 0 12px 28px rgba(39, 208, 196, 0.34); }
+.hero-action-primary { gap: var(--space-3); color: var(--ink); background: var(--action-fill); box-shadow: var(--action-shadow); }
 .hero-action-secondary { color: var(--foam); border: 1px solid var(--border-hover); background: rgba(255, 255, 255, 0.035); }
-.hero-action-secondary:hover { border-color: var(--aqua); background: rgba(39, 208, 196, 0.08); }
-.hero-action-primary:focus-visible, .hero-action-secondary:focus-visible { outline: 2px solid var(--aqua); outline-offset: 3px; }
+.hero-action-secondary:is(:focus-visible, :active) { border-color: var(--aqua); background: var(--surface-selected); }
+.hero-actions a:focus-visible { border-radius: var(--radius-md); }
 .hero-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
-.hero-evidence-strip { gap: 0; margin-top: 4px; }
+.hero-evidence-strip { gap: var(--space-1) 0; margin-top: var(--space-1); }
 .hero-evidence-item {
   display: inline-flex; align-items: baseline; gap: 5px; padding: 0 14px;
   color: var(--muted); font-size: 12px; line-height: 1.4;
@@ -1688,6 +1694,46 @@ function closeLowConfidenceModal(): void {
 .hero-evidence-item:first-child { padding-left: 0; }
 .hero-evidence-item:last-child { border-right: 0; }
 .hero-evidence-item strong { color: var(--foam); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+@media (min-width: 1024px), (min-width: 550px) and (max-height: 500px) and (orientation: landscape) {
+  .hero {
+    min-height: clamp(360px, 49vh, 500px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    align-content: center;
+    align-items: start;
+    gap: var(--space-4) clamp(24px, 5vw, 72px);
+    text-align: start;
+  }
+  .hero-eye-wrap {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    place-self: center;
+    width: min(100%, 290px);
+    margin: 0;
+  }
+  .hero > :not(.hero-eye-wrap) { grid-column: 1; }
+  .hero-actions, .hero-badges { justify-content: flex-start; }
+}
+
+@media (min-width: 550px) and (max-height: 500px) and (orientation: landscape) {
+  :global(main:has(> .hero)) { padding-block-start: calc(var(--navbar-h) + var(--space-4)); }
+  .hero {
+    min-height: auto;
+    grid-template-columns: minmax(0, 1fr) clamp(104px, 20vw, 168px);
+    gap: var(--space-2) var(--space-3);
+    padding-block-start: 0;
+  }
+  .hero-title { font-size: clamp(26px, 4vw, 40px); }
+  .hero-desc { margin: 0; line-height: 1.5; }
+  .hero-eye-wrap { width: 100%; }
+}
+
+@media (max-width: 360px) and (max-height: 680px) {
+  .hero { gap: var(--space-2); }
+  .hero-eye-wrap { width: 96px; margin-bottom: 0; }
+  .hero-desc { margin-bottom: var(--space-1); }
+}
 
 /* ============ 模型切换 ============ */
 .model-switch {
@@ -1766,17 +1812,20 @@ function closeLowConfidenceModal(): void {
 .upload-cta-group { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: var(--space-4); }
 .upload-cta {
   padding: 10px 22px; min-height: 44px; border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--aqua) 0%, var(--sea) 100%);
+  background: var(--action-fill);
   color: var(--ink); font-weight: 600; font-size: 14px;
-  box-shadow: 0 6px 20px rgba(39, 208, 196, 0.3);
-  transition: transform var(--transition), box-shadow var(--transition);
+  box-shadow: var(--action-shadow);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast),
+    border-color var(--transition-fast), background-color var(--transition-fast);
 }
-.upload-cta:hover { box-shadow: 0 10px 28px rgba(39, 208, 196, 0.45); }
 .upload-cta.alt {
   background: var(--card); color: var(--foam); border: 1px solid var(--border);
   box-shadow: none;
 }
-.upload-cta.alt:hover { border-color: var(--border-hover); background: var(--card-hover); }
+.upload-cta.alt:is(:focus-visible, :active) { border-color: var(--border-hover); background: var(--card-hover); }
+:is(.hero-action-primary, .hero-action-secondary, .upload-cta):active:not(:disabled) {
+  box-shadow: var(--action-press-shadow);
+}
 
 /* ============ 示例图片 ============ */
 .samples {
@@ -1863,9 +1912,10 @@ function closeLowConfidenceModal(): void {
 .quality-hints {
   margin-top: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-hover);
+  border: 1px solid var(--surface-stroke);
+  border-inline-start: 3px solid var(--aqua);
   border-radius: var(--radius-md);
-  background: var(--card);
+  background: var(--surface-panel);
   color: var(--foam);
   font-size: 13.5px;
 }
@@ -1896,7 +1946,7 @@ function closeLowConfidenceModal(): void {
   font-size: 13.5px; font-weight: 600; margin-bottom: var(--space-4);
   border: 1px solid transparent;
 }
-.warning-dismiss { margin-left: auto; min-width: 32px; min-height: 32px; border-radius: 8px; color: inherit; opacity: 0.8; }
+.warning-dismiss { margin-inline-start: auto; min-width: 44px; min-height: 44px; border-radius: var(--radius-sm); color: inherit; }
 .warning-dismiss:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
 .warning-dismiss:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
 .conf-banner.mid {
@@ -1989,16 +2039,17 @@ function closeLowConfidenceModal(): void {
   min-width: 0; min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   font-size: 13.5px; font-weight: 600; color: var(--muted);
   border: 1px solid transparent;
-  transition: color var(--transition), background var(--transition), border-color var(--transition);
+  transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
   line-height: 1.25;
 }
-.tab:hover { color: var(--foam); background: var(--card-hover); }
+.tab:is(:focus-visible, :active) { color: var(--foam); }
 .tab.active {
-  color: var(--aqua);
-  background: var(--card-hover);
+  color: var(--foam);
+  background-color: var(--card-hover);
+  background-color: var(--surface-selected);
   border-color: var(--border-hover);
+  border-block-end-color: var(--aqua);
 }
-.tab-panel { animation: fadeUp var(--motion-standard) var(--ease-decel) both; }
 
 /* ============ 概览 ============ */
 .gauge-arc { transition: stroke-dashoffset 1s var(--ease-decel); }
@@ -2034,7 +2085,8 @@ function closeLowConfidenceModal(): void {
   font-family: inherit;
   transition: border-color var(--transition);
 }
-.history-search:focus { outline: none; border-color: var(--aqua); }
+.history-search:focus { border-color: var(--aqua); }
+.history-search:focus-visible { border-radius: var(--radius-md); }
 .history-search::placeholder { color: var(--muted); }
 @media (max-width: 640px) {
   .history-search { font-size: 16px; }
@@ -2046,7 +2098,7 @@ function closeLowConfidenceModal(): void {
 .history-item {
   display: flex; align-items: center; gap: var(--space-3); padding: 10px 14px;
   border-radius: var(--radius-md); background: var(--card); border: 1px solid var(--border);
-  transition: border-color var(--transition), background var(--transition), transform var(--transition);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 .history-item:hover, .history-item:focus-within { border-color: var(--border-hover); background: var(--card-hover); }
 .history-open {
@@ -2069,7 +2121,8 @@ function closeLowConfidenceModal(): void {
   max-width: 440px; margin-inline: auto;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-hover); border-radius: var(--radius-md); background: var(--deep); color: var(--foam);
+  border: 1px solid var(--border-hover); border-radius: var(--radius-md);
+  background: var(--surface-panel); color: var(--foam); box-shadow: var(--shadow-popover);
 }
 .history-undo button { min-height: 44px; }
 .history-actions { display: flex; gap: 4px; flex-shrink: 0; }
@@ -2085,19 +2138,9 @@ function closeLowConfidenceModal(): void {
 /* ============ 引导弹窗 ============ */
 :global(.guide-dialog-panel) {
   width: min(100%, 420px);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
 }
 .guide-modal {
-  max-width: 380px; width: 100%; padding: var(--space-6);
-  border-radius: var(--radius-xl); text-align: center;
-  background: linear-gradient(180deg, var(--deep), var(--abyss));
-  border: 1px solid var(--border-hover);
-  box-shadow: 0 24px 60px rgba(1, 8, 18, 0.6);
-  animation: fadeUp 0.4s var(--ease-bounce) both;
+  text-align: center;
 }
 .guide-mark {
   margin-bottom: var(--space-3);
@@ -2124,12 +2167,19 @@ function closeLowConfidenceModal(): void {
 .confidence-modal-actions .btn { flex: 1 1 150px; }
 
 @media (hover: hover) and (pointer: fine) {
-  .hero-action-primary:hover, .hero-action-secondary:hover { transform: translateY(-2px); }
+  .hero-action-primary:hover:not(:active), .upload-cta:hover:not(.alt, :disabled, :active) { box-shadow: var(--action-hover-shadow); }
+  .hero-action-secondary:hover { border-color: var(--aqua); background: var(--surface-selected); }
   .upload-zone:hover { transform: translateY(-2px); }
-  .upload-cta:hover { transform: translateY(-2px); }
+  .upload-cta.alt:hover { border-color: var(--border-hover); background: var(--card-hover); }
   .sample-thumb:hover { transform: translateY(-3px) scale(1.04); }
-  .btn.alt:hover { transform: translateY(-2px); }
-  .history-item:hover { transform: translateX(3px); }
+  .tab:hover:not(.active) { color: var(--foam); background-color: var(--card-hover); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.hero-action-primary, .hero-action-secondary, .upload-cta):active:not(:disabled) {
+    transform: scale(var(--action-press-scale));
+  }
+  .quality-hints, .history-undo { animation: feedback-appear var(--motion-fast) var(--ease-decel) both; }
 }
 
 /* ============ 响应式 ============ */
@@ -2138,7 +2188,6 @@ function closeLowConfidenceModal(): void {
   .result-primary-confidence { grid-column: 1 / -1; }
 }
 @media (max-width: 768px) {
-  .hero { min-height: auto; padding-top: var(--space-7); }
   .hero-actions { width: 100%; }
   .hero-action-primary, .hero-action-secondary { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
   .hero-evidence-strip { width: 100%; flex-wrap: wrap; }
@@ -2152,10 +2201,11 @@ function closeLowConfidenceModal(): void {
 }
 @media (max-width: 640px) {
   .hero-action-primary { flex-basis: 100%; }
-  .hero-action-secondary { flex: 1 1 calc(50% - 10px); }
+  .hero-action-secondary { flex: 1 1 calc(50% - var(--space-2)); }
   .advanced-settings > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
   .advanced-settings-hint { margin-left: auto; text-align: right; }
-  .hero-evidence-item { font-size: 11px; }
+  .hero-evidence-strip { column-gap: var(--space-3); }
+  .hero-evidence-item { font-size: 11px; padding-inline: 0; border: 0; }
   .preview-info { gap: 8px 12px; font-size: 11px; }
   .preview-info span { min-width: 0; max-width: 100%; }
   .preview-info strong { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -2167,13 +2217,12 @@ function closeLowConfidenceModal(): void {
   .history-thumb { width: 40px; height: 40px; }
   .preview-actions { flex-direction: column; }
   .preview-actions .btn { width: 100%; }
-  .guide-modal { padding: var(--space-5); }
 }
 
 /* ============ 减少动画偏好 ============ */
 @media (prefers-reduced-motion: reduce) {
   .hero-eye, .scan-line, .preview-img-wrap.scanning::after,
-  .skeleton, .spinner, .tab-panel { animation: none !important; }
+  .skeleton, .spinner { animation: none !important; }
   .hero-sparkle { animation: none !important; opacity: 1 !important; }
   .hero-eye-wrap::before { animation: none !important; opacity: 0.6 !important; }
   .gauge-arc, .prob-fill, .hero-action-primary, .hero-action-secondary { transition: none !important; }

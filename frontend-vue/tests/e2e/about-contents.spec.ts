@@ -10,9 +10,16 @@ async function expectBelowHeader(page: Page, id: string) {
   }, id)).toBe(true)
 }
 
+async function expectAlignedFragment(page: Page, id: string) {
+  await expect.poll(() => page.locator(`#${id}`).evaluate(section =>
+    Math.abs(section.getBoundingClientRect().top - parseFloat(getComputedStyle(section).scrollMarginTop))))
+    .toBeLessThanOrEqual(2)
+}
+
 test('wide About keeps the ordered directory sticky and follows reading position in both languages', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/about.html')
+  await page.evaluate(() => document.fonts.ready)
   const toc = page.getByRole('navigation', { name: '本页目录' })
   await expect(toc).toBeVisible()
   const links = toc.getByRole('link')
@@ -31,6 +38,7 @@ test('wide About keeps the ordered directory sticky and follows reading position
   await expectBelowHeader(page, 'model-card')
   await expect(toc.locator('[aria-current="location"]')).toHaveAttribute('href', '#model-card')
   await expect(page.locator('#model-card h2')).toBeFocused()
+  await expectAlignedFragment(page, 'model-card')
 
   await page.locator('.navbar .lang-switch').click()
   const english = page.getByRole('navigation', { name: 'On this page' })
@@ -54,15 +62,19 @@ test('mobile About starts collapsed and positions native fragments below the isl
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/about.html#model-card')
   await expectBelowHeader(page, 'model-card')
+  await expectAlignedFragment(page, 'model-card')
   await page.reload()
   await expectBelowHeader(page, 'model-card')
+  await expectAlignedFragment(page, 'model-card')
 
   const toc = page.getByRole('navigation', { name: '本页目录' })
   const toggle = page.getByRole('button', { name: '本页目录' })
   await expect(toc).toBeHidden()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await toggle.focus()
+  await expect(toggle).toBeInViewport({ ratio: 1 })
   await toggle.press('Enter')
-  // Keyboard focus moves the viewport back to the directory above the overview.
+  // The directory should follow reading position once the user returns to the top.
   await expect(toc.locator('[aria-current="location"]')).toHaveAttribute('href', '#evidence-card')
   const link = toc.locator('a[href="#comparison"]')
   const hit = await link.boundingBox()

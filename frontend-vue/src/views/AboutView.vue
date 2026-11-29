@@ -92,8 +92,6 @@ function alignFragment(): void {
   const focus = hash === focusFragment
   focusFragment = ''
   if (!target) return
-  // Anchor jumps reveal the destination immediately and use the shared header clearance.
-  target.classList.add('revealed', 'about-fragment-target')
   if (focus) {
     const title = target.querySelector<HTMLElement>('h2')
     title?.setAttribute('tabindex', '-1')
@@ -158,7 +156,7 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 页头 -->
-  <header class="page-hero reveal">
+  <header class="page-hero">
     <span class="page-hero-eyebrow">{{ t('about.eyebrow') }}</span>
     <h1 class="page-hero-title">{{ t('about.title') }}</h1>
     <p class="page-hero-sub">{{ t('about.subtitle') }}</p>
@@ -190,7 +188,7 @@ onBeforeUnmount(() => {
 
     <article ref="aboutContent" class="about-content">
   <!-- 可验证事实卡 -->
-  <section id="evidence-card" class="reveal evidence-card-section">
+  <section id="evidence-card" class="evidence-card-section">
     <div class="section-head">
       <h2 id="evidence-title" class="section-title">{{ t('about.evidence_title') }}</h2>
     </div>
@@ -215,7 +213,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 先展示历史指标与模型适用边界。 -->
-  <section id="comparison" class="reveal">
+  <section id="comparison">
     <div class="section-head">
       <h2 class="section-title">{{ t('about.compare_title') }}</h2>
     </div>
@@ -248,7 +246,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- Model Card：把验证范围与能力边界放在模型表现之后 -->
-  <section id="model-card" class="reveal">
+  <section id="model-card">
     <div class="section-head"><h2 class="section-title">{{ t('about.model_card_title') }}</h2></div>
     <div class="model-card-public glass-card">
       <div class="model-card-grid">
@@ -260,7 +258,7 @@ onBeforeUnmount(() => {
     </div>
   </section>
   <!-- 技术架构 -->
-  <section id="project-architecture" class="reveal">
+  <section id="project-architecture">
     <div class="section-head">
       <h2 class="section-title">{{ t('about.arch_title') }}</h2>
     </div>
@@ -290,7 +288,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 三类用户 -->
-  <section id="users" class="reveal">
+  <section id="users">
     <div class="section-head"><h2 class="section-title">{{ t('about.users_title') }}</h2></div>
     <div class="users-grid">
       <div v-for="card in users" :key="card.title" class="user-card">
@@ -302,7 +300,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 为什么选择鱼眼 -->
-  <section id="why-fish-eye" class="reveal">
+  <section id="why-fish-eye">
     <div class="section-head">
       <span class="section-kicker">{{ t('about.kicker_why_eye') }}</span>
       <h2 class="section-title">{{ t('about.why_eye_title') }}</h2>
@@ -318,7 +316,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 痛点 vs 解法 -->
-  <section id="pain-points" class="reveal">
+  <section id="pain-points">
     <div class="section-head">
       <h2 class="section-title">{{ t('about.pain_title') }}</h2>
     </div>
@@ -345,7 +343,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 模型架构与可解释性 -->
-  <section id="model-arch" class="reveal">
+  <section id="model-arch">
     <div class="section-head"><h2 class="section-title">{{ t('about.models_title') }}</h2></div>
     <p class="intro-sub">{{ t('about.models_intro') }}</p>
     <div class="model-flow">
@@ -422,7 +420,7 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 检测流程与创作历程 -->
-  <section id="workflow" class="reveal">
+  <section id="workflow">
     <div class="section-head"><h2 class="section-title">{{ t('about.workflow_title') }}</h2></div>
     <p class="intro-sub">{{ t('about.workflow_intro') }}</p>
     <div class="workflow-strip">
@@ -440,7 +438,7 @@ onBeforeUnmount(() => {
       </table>
     </div>
   </section>
-  <section id="journey" class="reveal">
+  <section id="journey">
     <div class="section-head"><h2 class="section-title">{{ t('about.journey_title') }}</h2></div>
     <div class="journey-list">
       <div v-for="card in journey" :key="card.title" class="journey-item"><span class="journey-icon" aria-hidden="true">{{ card.icon }}</span><div><h3>{{ card.title }}</h3><p>{{ card.text }}</p></div></div>
@@ -448,11 +446,11 @@ onBeforeUnmount(() => {
   </section>
 
   <!-- 社会价值与迭代规划 -->
-  <section id="social-value" class="reveal">
+  <section id="social-value">
     <div class="section-head"><h2 class="section-title">{{ t('about.social_title') }}</h2></div>
     <div class="info-grid"><div v-for="card in socialValue" :key="card.title" class="info-card"><div class="info-card-icon">{{ card.icon }}</div><h3>{{ card.title }}</h3><p>{{ card.text }}</p></div></div>
   </section>
-  <section id="iteration" class="reveal">
+  <section id="iteration">
     <div class="section-head"><h2 class="section-title">{{ t('about.iteration_title') }}</h2></div>
     <div class="iteration-grid"><div v-for="phase in iteration" :key="phase.title" class="iteration-card"><h3>{{ phase.title }}</h3><ul><li v-for="item in phase.items" :key="item">{{ item }}</li></ul></div></div>
     <div class="iteration-focus-grid">
@@ -463,7 +461,7 @@ onBeforeUnmount(() => {
       </article>
     </div>
   </section>
-  <section id="references" class="reveal">
+  <section id="references">
     <div class="section-head"><h2 class="section-title">{{ t('about.references_title') }}</h2></div>
     <ol class="reference-list">
       <li v-for="reference in references" :key="reference.citation">
@@ -481,7 +479,6 @@ onBeforeUnmount(() => {
 /* The reading column keeps wide tables in their existing local scroll regions. */
 .about-reading { display: grid; gap: var(--space-4); }
 .about-content { min-width: 0; }
-.about-content > .about-fragment-target { transition: none; }
 .about-toc {
   align-self: start;
   background: var(--card);

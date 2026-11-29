@@ -60,14 +60,14 @@ function toggleFaq(idx: number): void {
 
 <template>
   <!-- 页头 -->
-  <header class="page-hero reveal">
+  <header class="page-hero">
     <span class="page-hero-eyebrow">{{ t('guide.eyebrow') }}</span>
     <h1 class="page-hero-title">{{ t('guide.title') }}</h1>
     <p class="page-hero-sub">{{ t('guide.subtitle') }}</p>
   </header>
 
   <!-- 三步使用流程 -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('guide.steps_title') }}</h2>
     </div>
@@ -81,7 +81,7 @@ function toggleFaq(idx: number): void {
   </section>
 
   <!-- 拍照教程 -->
-  <section id="photo-examples" ref="photoExamples" class="reveal">
+  <section id="photo-examples" ref="photoExamples">
     <div class="section-head">
       <h2 class="section-title" tabindex="-1">{{ t('guide.photo_title') }}</h2>
     </div>
@@ -121,7 +121,7 @@ function toggleFaq(idx: number): void {
   </section>
 
   <!-- 常见问题 FAQ -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('guide.faq_title') }}</h2>
     </div>
@@ -160,7 +160,7 @@ function toggleFaq(idx: number): void {
   </section>
 
   <!-- 最佳实践 -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('guide.tips_title') }}</h2>
     </div>
@@ -181,15 +181,16 @@ function toggleFaq(idx: number): void {
   gap: var(--space-5);
 }
 .user-card {
-  position: relative;
   border-radius: var(--radius-xl);
-  text-align: center;
 }
-.step-card { padding-top: calc(var(--space-5) + var(--space-2)); }
+.step-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
 .step-num {
-  position: absolute;
-  top: -14px; left: 50%;
-  transform: translateX(-50%);
   width: 32px; height: 32px;
   border-radius: 50%;
   display: grid; place-items: center;
@@ -197,11 +198,10 @@ function toggleFaq(idx: number): void {
   font-weight: 800;
   font-size: 15px;
   color: var(--ink);
-  background: linear-gradient(135deg, var(--aqua), var(--sea));
-  box-shadow: 0 6px 18px rgba(39, 208, 196, 0.4);
+  background: var(--action-fill);
 }
-.user-title { font-size: 17px; font-weight: 700; color: var(--white); margin: 0 0 var(--space-2); }
-.user-text { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 0; }
+.user-title { font-size: 17px; font-weight: 700; color: var(--white); margin: 0; line-height: 1.3; }
+.user-text { grid-column: 1 / -1; font-size: 13px; color: var(--muted); line-height: 1.7; margin: 0; }
 
 .photo-examples-card { margin-bottom: var(--space-5); }
 .photo-examples-note { margin: var(--space-4) 0 0; color: var(--muted); line-height: 1.75; font-size: 13.5px; }
