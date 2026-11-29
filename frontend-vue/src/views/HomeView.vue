@@ -14,6 +14,7 @@ import { confidenceLevel } from '@/utils/prediction'
 import { useMotionPreference } from '@/composables/useMotionPreference'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
 import ModelStatusCard from '@/components/ModelStatusCard.vue'
+import GradCamComparisonCard from '@/components/GradCamComparisonCard.vue'
 
 const CameraCaptureDialog = defineAsyncComponent(() => import('@/components/CameraCaptureDialog.vue'))
 
@@ -39,6 +40,7 @@ watch(modelVersion, (v, previous) => {
     lastHeatmap.value = ''
     lastOriginalImage.value = ''
     lastOriginalBlob.value = null
+    setComparisonImage(null)
     lastProvenance.value = undefined
     lastImageOrigin.value = 'current'
     errorMsg.value = ''
@@ -68,8 +70,10 @@ const wakingForAnalysis = ref(false)
 const errorMsg = ref<string>('')
 const lastResult = ref<PredictionResult | null>(null)
 const lastHeatmap = ref<string>('')
-const lastOriginalImage = ref<string>('') // 对比滑块用的原图 data URL
+const lastOriginalImage = ref<string>('')
 const lastOriginalBlob = ref<Blob | null>(null)
+const comparisonImage = ref('')
+const comparisonKey = ref('')
 const lastDuration = ref<number>(0)
 const lastTimestamp = ref<string>('')
 const lastProvenance = ref<RequestProvenance | undefined>()
@@ -126,16 +130,10 @@ const filteredHistory = computed(() => {
   })
 })
 
-// ============ 对比滑块 ============
-const comparePos = ref(50)
-const compareWrap = ref<HTMLElement | null>(null)
-const compareAspect = ref(1)
-
-function setCompareAspect(event: Event): void {
-  const image = event.currentTarget as HTMLImageElement
-  compareAspect.value = image.naturalHeight ? image.naturalWidth / image.naturalHeight : 1
+function setComparisonImage(source: Blob | string | null): void {
+  if (comparisonImage.value.startsWith('blob:')) URL.revokeObjectURL(comparisonImage.value)
+  comparisonImage.value = source instanceof Blob ? URL.createObjectURL(source) : source ?? ''
 }
-let draggingSlider = false
 
 // ============ 手风琴 ============
 const accordions = reactive<Record<string, boolean>>({
@@ -222,6 +220,7 @@ function resetPreparedFile(message = ''): void {
   lastHeatmap.value = ''
   lastOriginalImage.value = ''
   lastOriginalBlob.value = null
+  setComparisonImage(null)
   lastDuration.value = 0
   lastTimestamp.value = ''
   lastProvenance.value = undefined
@@ -281,6 +280,7 @@ async function preparePhoto(source: File | HTMLCanvasElement, generation: number
     lastHeatmap.value = ''
     lastOriginalImage.value = ''
     lastOriginalBlob.value = null
+    setComparisonImage(null)
     lastDuration.value = 0
     lastTimestamp.value = ''
     lastProvenance.value = undefined
@@ -449,6 +449,9 @@ async function analyze(): Promise<void> {
     lastHeatmap.value = heatmap_image
     lastOriginalImage.value = sourcePreviewUrl
     lastOriginalBlob.value = sourcePreviewBlob
+    // Use the orientation-baked JPEG actually sent to Pillow for the current comparison.
+    setComparisonImage(sourceUploadFile)
+    comparisonKey.value = `request:${request}`
     lastDuration.value = duration
     lastProvenance.value = provenance
     lastImageOrigin.value = 'current'
@@ -458,7 +461,7 @@ async function analyze(): Promise<void> {
     if (lvl === 'low') showLowConfidenceModal.value = true
     await addHistoryRecord(sourceThumbnailDataUrl, duration, prediction, heatmap_image,
       () => request === analysisGeneration && !controller.signal.aborted && sourceFile === selectedFile.value,
-      provenance)
+      provenance, 'full-frame')
     if (request !== analysisGeneration || controller.signal.aborted || sourceFile !== selectedFile.value) return
     toast[storageError.value ? 'error' : 'success'](storageError.value
       ? t('home.history.storage_failed')
@@ -520,6 +523,8 @@ function loadHistoryRecord(rec: HistoryRecord): void {
     lastHeatmap.value = rec.heatmap || ''
     lastOriginalImage.value = rec.data
     lastOriginalBlob.value = null
+    setComparisonImage(rec.comparisonFrame === 'full-frame' ? rec.data : null)
+    comparisonKey.value = `history:${rec.id}`
     lastDuration.value = rec.duration
     lastProvenance.value = rec.provenance
     lastImageOrigin.value = 'history'
@@ -572,44 +577,6 @@ function onTabKeydown(e: KeyboardEvent): void {
     activeTab.value = next
     nextTick(() => document.getElementById(`tab-${next}`)?.focus())
   }
-}
-
-// ============ 对比滑块 ============
-function onComparePointerDown(e: PointerEvent): void {
-  draggingSlider = true
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  updateCompareFromEvent(e)
-}
-function onComparePointerMove(e: PointerEvent): void {
-  if (!draggingSlider) return
-  updateCompareFromEvent(e)
-}
-function onComparePointerUp(e: PointerEvent): void {
-  draggingSlider = false
-  const target = e.currentTarget as HTMLElement
-  if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId)
-}
-
-function onCompareKeydown(e: KeyboardEvent): void {
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-    e.preventDefault()
-    comparePos.value = Math.max(0, comparePos.value - 5)
-  } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    comparePos.value = Math.min(100, comparePos.value + 5)
-  } else if (e.key === 'Home') {
-    e.preventDefault()
-    comparePos.value = 0
-  } else if (e.key === 'End') {
-    e.preventDefault()
-    comparePos.value = 100
-  }
-}
-function updateCompareFromEvent(e: PointerEvent): void {
-  if (!compareWrap.value) return
-  const rect = compareWrap.value.getBoundingClientRect()
-  const x = clamp(e.clientX - rect.left, 0, rect.width)
-  comparePos.value = rect.width > 0 ? (x / rect.width) * 100 : 50
 }
 
 // ============ Hero 鱼眼追踪 ============
@@ -961,7 +928,7 @@ onBeforeUnmount(() => {
   stopIdleDrift()
   window.removeEventListener('paste', onPaste)
   if (historyTimer) window.clearInterval(historyTimer)
-  draggingSlider = false
+  setComparisonImage(null)
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
 })
 
@@ -1349,45 +1316,12 @@ function closeLowConfidenceModal(): void {
 
     <!-- Tab 2: AI 视觉分析 -->
     <div v-show="activeTab === 1" role="tabpanel" aria-labelledby="tab-1" class="tab-panel">
-      <div v-if="lastHeatmap && (lastOriginalImage || previewUrl)" class="compare-wrap glass-card">
-        <h3 class="block-title">{{ t('home.result.compare_title') }}</h3>
-        <div
-          ref="compareWrap"
-          class="compare-slider"
-          :style="{ '--compare-aspect': compareAspect }"
-          role="slider"
-          tabindex="0"
-          :aria-label="t('home.result.compare_aria')"
-          :aria-valuenow="Math.round(comparePos)"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          @pointerdown="onComparePointerDown"
-          @pointermove="onComparePointerMove"
-          @pointerup="onComparePointerUp"
-          @pointercancel="onComparePointerUp"
-          @pointerleave="onComparePointerUp"
-          @keydown="onCompareKeydown"
-        >
-          <img :src="lastHeatmap" class="compare-img" :alt="t('home.result.heatmap')" />
-          <img
-            :src="lastOriginalImage || previewUrl"
-            class="compare-img top"
-            :alt="t('home.result.original')"
-            :style="{ clipPath: `inset(0 ${100 - comparePos}% 0 0)` }"
-            @load="setCompareAspect"
-          />
-          <div class="compare-divider" :style="{ left: comparePos + '%' }">
-            <div class="compare-handle" aria-hidden="true">⟷</div>
-          </div>
-          <span class="compare-tag left">{{ t('home.result.original') }}</span>
-          <span class="compare-tag right">{{ t('home.result.heatmap') }}</span>
-        </div>
-        <p class="compare-hint">{{ t('home.result.compare_hint') }}</p>
-        <p class="vision-explain">{{ t('home.result.compare_desc') }}</p>
-      </div>
-      <div v-else class="empty-state glass-card">
-        {{ lastHeatmap ? t('home.result.no_original') : t('home.result.no_heatmap') }}
-      </div>
+      <GradCamComparisonCard
+        :key="comparisonKey"
+        :original="comparisonImage || lastOriginalImage"
+        :heatmap="lastHeatmap"
+        :aligned="Boolean(comparisonImage)"
+      />
     </div>
 
     <!-- Tab 3: 详细报告 -->
@@ -1964,59 +1898,6 @@ function closeLowConfidenceModal(): void {
 .result-provenance dt { color: var(--muted); }
 .result-provenance dd { margin: 0; color: var(--foam); overflow-wrap: anywhere; }
 
-/* ============ 对比滑块 ============ */
-.compare-wrap { padding: var(--space-4); }
-.block-title { margin-bottom: var(--space-3); }
-.compare-slider {
-  position: relative;
-  --compare-max-height: min(640px, max(120px, calc(100svh - 240px)));
-  width: min(100%, calc(var(--compare-max-height) * var(--compare-aspect)));
-  max-width: min(100%, 640px);
-  max-height: min(640px, var(--compare-max-height));
-  aspect-ratio: var(--compare-aspect);
-  margin-inline: auto;
-  overflow: hidden;
-  contain: layout paint;
-  border-radius: var(--radius-card);
-  user-select: none;
-  touch-action: none;
-  cursor: ew-resize;
-  background: var(--ink);
-}
-.compare-slider:focus-visible { outline: 2px solid var(--aqua); outline-offset: 4px; }
-.compare-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  pointer-events: none;
-  -webkit-user-drag: none;
-}
-.compare-divider {
-  position: absolute; top: 0; bottom: 0; width: 2px;
-  background: var(--aqua); box-shadow: 0 0 12px rgba(39, 208, 196, 0.6);
-  transform: translateX(-1px); pointer-events: none;
-}
-.compare-handle {
-  position: absolute; top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  width: 36px; height: 36px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: var(--aqua); color: var(--ink); font-size: 16px; font-weight: 700;
-  box-shadow: 0 4px 14px rgba(39, 208, 196, 0.5);
-}
-.compare-tag {
-  position: absolute; top: 10px; padding: 3px 10px; border-radius: 999px;
-  font-size: 11px; font-weight: 600; color: #fff;
-  background: rgba(4, 22, 43, 0.7); backdrop-filter: blur(4px); pointer-events: none;
-}
-.compare-tag.left { left: 10px; }
-.compare-tag.right { right: 10px; }
-.compare-hint { margin: var(--space-3) 0 0; font-size: 12.5px; color: var(--muted); text-align: center; }
-.vision-explain { margin: 10px auto 0; max-width: 70ch; color: var(--foam); font-size: 13px; line-height: 1.7; text-align: center; }
-.vision-explain.muted { color: var(--muted); }
-
 /* ============ 空状态 ============ */
 .empty-state {
   text-align: center; padding: var(--space-6); color: var(--muted); font-size: 14px;
@@ -2150,7 +2031,6 @@ function closeLowConfidenceModal(): void {
   .history-time { display: none; }
   .preview-actions { flex-direction: column; }
   .preview-actions .btn { width: 100%; }
-  .compare-handle { width: 30px; height: 30px; font-size: 14px; }
   .guide-modal { padding: var(--space-5); }
 }
 

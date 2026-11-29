@@ -187,14 +187,11 @@ test('collapsible panels use semantic resilient controls without fixed height ca
   assert.match(home, /v-if="a\.desc"/);
 });
 
-test('visual system and Grad-CAM comparison have bounded responsive geometry', () => {
+test('visual system keeps shared motion, radius, and language switch styles', () => {
   const global = file('src/styles/global.css');
-  const home = file('src/views/HomeView.vue');
   assert.match(global, /--motion-fast/);
   assert.match(global, /--radius-card:\s*14px/);
   assert.match(global, /\.lang-switch[\s\S]*min-height:\s*44px/);
-  assert.match(home, /max-width:\s*min\(100%,\s*640px\)/);
-  assert.match(home, /max-height:\s*min\(/);
 });
 
 test('About retains technical content and linked references', () => {

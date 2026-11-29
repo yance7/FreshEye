@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 const heatmap = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAJUlEQVR4nGMUWbCAgYFBTu4NAwMDEwMSYPywypyBgeHNdH50GQC+SgXm21VQBAAAAABJRU5ErkJggg=='
 
-async function prepareAnalysis(page: Page, options: { rectangular?: boolean; withoutHeatmap?: boolean } = {}): Promise<void> {
+async function prepareAnalysis(page: Page, options: { withoutHeatmap?: boolean } = {}): Promise<void> {
   await page.addInitScript(() => {
     localStorage.clear()
     localStorage.setItem('fresheye-onboarded', '1')
@@ -29,22 +29,7 @@ async function prepareAnalysis(page: Page, options: { rectangular?: boolean; wit
     })
   }))
   await page.goto('/')
-  if (options.rectangular) {
-    const image = await page.evaluate(() => {
-      const canvas = document.createElement('canvas')
-      canvas.width = 600
-      canvas.height = 300
-      canvas.getContext('2d')?.fillRect(0, 0, 300, 300)
-      return canvas.toDataURL('image/png').split(',')[1]
-    })
-    await page.locator('input[type="file"]').first().setInputFiles({
-      name: 'rectangular.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(image, 'base64')
-    })
-  } else {
-    await page.locator('.sample-thumb').nth(1).click()
-  }
+  await page.locator('.sample-thumb').nth(1).click()
   await expect(page.locator('#preview-card')).toBeVisible()
   await page.locator('.preview-actions .btn').first().click()
   await expect(page.locator('#result-section')).toBeVisible()
@@ -76,26 +61,37 @@ test('accordion panels hide collapsed content and keep one report item open', as
   await expect.poll(() => closedPanel.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(2)
 })
 
-test('Grad-CAM comparison uses the original image ratio for both layers', async ({ page }) => {
-  await prepareAnalysis(page, { rectangular: true })
+test('Grad-CAM comparison uses two compact columns on desktop and stacks on phones', async ({ page }) => {
+  await prepareAnalysis(page)
   await page.getByRole('tab', { name: 'AI视觉分析' }).click()
 
-  const slider = page.getByRole('slider')
-  await expect(slider).toHaveCSS('aspect-ratio', '2 / 1')
-  const [overlay, original] = await slider.locator('img').all()
-  await expect(overlay).toHaveCSS('object-fit', 'fill')
-  await expect(original).toHaveCSS('object-fit', 'fill')
-  const [overlayBounds, originalBounds] = await slider.locator('img').evaluateAll(
-    (images) => images.map((image) => image.getBoundingClientRect().toJSON())
-  )
-  expect(overlayBounds).toEqual(originalBounds)
+  const card = page.getByRole('region', { name: 'Grad-CAM 热力图' })
+  const frame = page.getByRole('slider', { name: '热力图显示比例' })
+  const explanation = page.getByRole('heading', { name: '热力图怎么看' })
+  await expect(frame).toBeVisible()
+  for (const width of [1440, 1920, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    const image = (await frame.boundingBox())!
+    const heading = (await explanation.boundingBox())!
+    if (width >= 1440) {
+      expect(image.width).toBeGreaterThanOrEqual(320)
+      expect(image.width).toBeLessThanOrEqual(480)
+      expect(image.width / (await card.boundingBox())!.width).toBeGreaterThanOrEqual(0.4)
+      expect(heading.x - image.x - image.width).toBeGreaterThanOrEqual(24)
+    } else {
+      expect(heading.y).toBeGreaterThan(image.y + image.height)
+      expect(image.x + image.width).toBeLessThanOrEqual(width)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    }
+  }
 })
 
-test('an unavailable heatmap keeps the prediction and shows the empty state', async ({ page }) => {
+test('an unavailable heatmap still shows the result original', async ({ page }) => {
   await prepareAnalysis(page, { withoutHeatmap: true })
   await page.getByRole('tab', { name: 'AI视觉分析' }).click()
 
   await expect(page.getByText('暂无热力图数据')).toBeVisible()
+  await expect(page.getByRole('img', { name: '原图', exact: true })).toBeVisible()
   await expect(page.getByRole('slider')).toHaveCount(0)
 })
 
