@@ -357,3 +357,17 @@ test('waits for the old service to wake, resends one prepared image and saves on
   await expect(page.getByTestId('model-readiness')).toContainText('已就绪')
   expect(submitted).toEqual(['v1', 'v1'])
 })
+
+test('keeps the upload destination and local history disclosure visible before analysis', async ({ page }) => {
+  await mockApi(page, { freshness_level: 0, confidence_score: 0.9 })
+  await page.goto('/')
+  await dismissGuide(page)
+  const privacy = page.locator('#uploadZone .privacy-note')
+  await expect(privacy).toBeVisible()
+  await expect(privacy).toContainText('照片会发送至 FreshEye 的 Hugging Face 推理服务')
+  await expect(privacy).toContainText('历史记录保存在此设备')
+  await expect(page.locator('#uploadZone .privacy-details')).toHaveCount(0)
+  await page.locator('.navbar .lang-switch').click()
+  await expect(privacy).toContainText('FreshEye’s Hugging Face inference service')
+  await expect(privacy).toContainText('History stays on this device')
+})
