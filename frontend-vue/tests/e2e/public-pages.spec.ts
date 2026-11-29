@@ -150,6 +150,58 @@ test('updates canonical and share URLs during in-app navigation', async ({ page 
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://fresheye.yance.me/guide.html')
 })
 
+test('keeps notification focus during expiry and restores it after Enter', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await page.goto('/')
+  await dismissGuide(page)
+  const previous = page.locator('footer a').last()
+  await previous.focus()
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'unsupported.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image')
+  })
+  const notification = page.getByRole('button', { name: '关闭通知' })
+  await expect(notification).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(notification).toBeFocused()
+  await page.clock.fastForward(4000)
+  await expect(notification).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(notification).toHaveCount(0)
+  await expect(previous).toBeFocused()
+})
+
+test('keeps keyboard focus visible inside clipped model disclosures', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 375, height: 844 })
+  await page.goto('/about.html')
+  const summary = page.locator('.model-detail summary').first()
+  await summary.focus()
+  await expect(summary).toHaveCSS('outline-offset', '-3px')
+  await summary.press('Space')
+  await expect(summary).toBeFocused()
+  await expect(page.locator('.model-detail').first()).toHaveAttribute('open', '')
+})
+
+test('keeps sources easy to activate and reading cards still', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 })
+  await page.goto('/guide.html')
+  const source = page.locator('.viewfinder-guide-note a')
+  await expect(source).toHaveCSS('min-height', '44px')
+  await source.focus()
+  await expect(source).toHaveCSS('text-decoration-line', 'underline')
+  await expect(source).toBeFocused()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/fish.html')
+  const dataset = page.getByRole('link', { name: 'MFED', exact: true }).first()
+  await expect(dataset).toHaveCSS('min-height', '44px')
+  const species = page.locator('.species-card').first()
+  await species.hover()
+  await expect(species).toHaveCSS('transition-duration', '0s')
+  await expect(species).toHaveCSS('transform', 'none')
+})
+
 test('loads the English language chunk only after the visitor switches languages', async ({ page }) => {
   await page.goto('/')
   await dismissGuide(page)

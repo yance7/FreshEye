@@ -34,7 +34,7 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
       <div
         v-for="l in levels"
         :key="l.title"
-        class="level-card"
+        class="card level-card"
         :class="`level-${l.color}`"
       >
         <div class="level-icon" aria-hidden="true">{{ l.icon }}</div>
@@ -50,9 +50,9 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
       <h2 class="section-title">{{ t('fish.species_title') }}</h2>
     </div>
     <p class="intro-sub">{{ t('fish.species_intro') }}</p>
-    <p class="intro-sub"><a href="https://data.mendeley.com/datasets/67nmx3mhwh/2" target="_blank" rel="noopener noreferrer">MFED</a> · <a href="https://data.mendeley.com/datasets/xzyx7pbr3w/1" target="_blank" rel="noopener noreferrer">FFE</a></p>
+    <p class="intro-sub"><a class="text-link source-link" href="https://data.mendeley.com/datasets/67nmx3mhwh/2" target="_blank" rel="noopener noreferrer">MFED</a> · <a class="text-link source-link" href="https://data.mendeley.com/datasets/xzyx7pbr3w/1" target="_blank" rel="noopener noreferrer">FFE</a></p>
     <div class="species-grid">
-      <div v-for="s in species" :key="s.name" class="species-card">
+      <div v-for="s in species" :key="s.name" class="card species-card">
         <h3 class="species-name">{{ s.name }}</h3>
       </div>
     </div>
@@ -81,7 +81,7 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
       <h2 class="section-title">{{ t('fish.standard_title') }}</h2>
     </div>
     <p class="intro-sub">{{ t('fish.standard_intro') }}</p>
-    <p class="intro-sub"><a href="https://www.nhc.gov.cn/sps/c100087/201812/f2e3729a15464641a78a29fbbb7206d9.shtml" target="_blank" rel="noopener noreferrer">GB 2733-2015 · 国家卫生健康委员会 / National Health Commission</a></p>
+    <p class="intro-sub"><a class="text-link source-link" href="https://www.nhc.gov.cn/sps/c100087/201812/f2e3729a15464641a78a29fbbb7206d9.shtml" target="_blank" rel="noopener noreferrer">GB 2733-2015 · 国家卫生健康委员会 / National Health Commission</a></p>
     <div class="info-grid">
       <div v-for="card in standards" :key="card.title" class="info-card">
         <div class="info-card-icon" aria-hidden="true">{{ card.icon }}</div>
@@ -93,48 +93,30 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
 </template>
 
 <style scoped>
-.intro-sub {
-  font-size: 13.5px;
-  color: var(--muted);
-  line-height: 1.75;
-  margin: 0 0 var(--space-5);
-  max-width: 640px;
-}
-
 .levels-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-5);
 }
 .level-card {
-  padding: var(--space-5);
   border-radius: var(--radius-xl);
-  border: 1px solid var(--border);
-  background: var(--card);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-color: color-mix(in srgb, var(--level-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--level-accent) 7%, var(--card));
   text-align: center;
-  transition: transform var(--transition), border-color var(--transition);
 }
-.level-card:hover { transform: translateY(-4px); }
-.level-high { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.07); }
-.level-mid { border-color: rgba(217, 119, 6, 0.45); background: rgba(217, 119, 6, 0.07); }
-.level-low { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.07); }
+.level-high { --level-accent: var(--fresh-high); }
+.level-mid { --level-accent: var(--fresh-mid); }
+.level-low { --level-accent: var(--fresh-low); }
 .level-icon {
   width: 56px; height: 56px;
   margin: 0 auto var(--space-3);
   border-radius: 50%;
   display: grid; place-items: center;
   font-size: 28px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--level-accent);
+  background: color-mix(in srgb, var(--level-accent) 18%, transparent);
 }
-.level-high .level-icon { background: rgba(16, 185, 129, 0.18); border-color: var(--fresh-high); }
-.level-mid .level-icon { background: rgba(217, 119, 6, 0.18); border-color: var(--mid); }
-.level-low .level-icon { background: rgba(239, 68, 68, 0.18); border-color: var(--bad); }
-.level-high .level-title { color: var(--fresh-high); }
-.level-mid .level-title { color: var(--mid); }
-.level-low .level-title { color: var(--bad); }
-.level-title { font-size: 17px; font-weight: 700; margin: 0 0 var(--space-2); }
+.level-title { color: var(--level-accent); font-size: 17px; font-weight: 700; margin: 0 0 var(--space-2); }
 .level-text { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 0; }
 
 .species-grid {
@@ -142,20 +124,8 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--space-4);
 }
-.species-card {
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--card);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transition: transform var(--transition), border-color var(--transition), background var(--transition);
-}
-.species-card:hover { transform: translateY(-3px); border-color: var(--border-hover); background: var(--card-hover); }
 .species-name {
-  font-size: 16px; font-weight: 700; color: var(--white);
-  margin: 0 0 var(--space-2);
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 16px; font-weight: 700; color: var(--white); margin: 0;
 }
 .tag-pill {
   font-size: 11px; font-weight: 600;

@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
           <span class="evidence-card-label">{{ t('about.snapshot_label') }}</span>
           <h3>{{ t('about.evidence_heading') }}</h3>
         </div>
-        <a class="evidence-card-link" href="#model-card" @click="followSection">{{ t('about.evidence_link') }} <span aria-hidden="true">→</span></a>
+        <a class="evidence-card-link text-link" href="#model-card" @click="followSection">{{ t('about.evidence_link') }} <span aria-hidden="true">→</span></a>
       </div>
       <div class="evidence-stat-grid" role="list" aria-labelledby="evidence-title">
         <div v-for="stat in evidenceStats" :key="stat.label" class="evidence-stat" :class="{ 'evidence-stat-accent': stat.accent }" role="listitem">
@@ -467,7 +467,7 @@ onBeforeUnmount(() => {
     <div class="section-head"><h2 class="section-title">{{ t('about.references_title') }}</h2></div>
     <ol class="reference-list">
       <li v-for="reference in references" :key="reference.citation">
-        <a class="reference-citation" :href="reference.url" target="_blank" rel="noopener noreferrer">{{ reference.citation }}</a>
+        <a class="reference-citation text-link" :href="reference.url" target="_blank" rel="noopener noreferrer">{{ reference.citation }}</a>
         <span v-if="reference.note" class="reference-note">{{ reference.note }}</span>
       </li>
     </ol>
@@ -477,13 +477,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.intro-sub {
-  font-size: 13.5px;
-  color: var(--muted);
-  line-height: 1.75;
-  margin: 0 0 var(--space-5);
-  max-width: 640px;
-}
 .section-kicker { display: block; margin-bottom: 5px; color: var(--aqua); font-size: 11px; font-weight: 800; letter-spacing: 0.16em; }
 /* The reading column keeps wide tables in their existing local scroll regions. */
 .about-reading { display: grid; gap: var(--space-4); }
@@ -573,8 +566,7 @@ onBeforeUnmount(() => {
 .evidence-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .evidence-card-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; }
 .evidence-card-head h3 { max-width: 32em; margin: 8px 0 0; color: var(--white); font-size: clamp(19px, 3vw, 26px); line-height: 1.35; }
-.evidence-card-link { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; color: var(--aqua); font-size: 12px; font-weight: 700; text-decoration: none; }
-.evidence-card-link:hover { color: var(--foam); }
+.evidence-card-link { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; font-size: 12px; font-weight: 700; }
 .evidence-stat-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; margin-top: var(--space-5); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .evidence-stat { display: flex; min-height: 86px; flex-direction: column; justify-content: center; gap: 5px; padding: 12px 14px; border-right: 1px solid var(--border); }
 .evidence-stat:last-child { border-right: 0; }
@@ -592,7 +584,19 @@ onBeforeUnmount(() => {
 .model-card-disclaimer { margin: var(--space-4) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.7; }
 .model-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); margin-top: var(--space-5); }
 .model-detail { padding: 0; overflow: hidden; }
-.model-detail summary { padding: 15px 18px; color: var(--foam); cursor: pointer; font-size: 14px; font-weight: 700; list-style: none; }
+.model-detail summary {
+  min-height: 44px;
+  padding: var(--space-4);
+  color: var(--foam);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+  transition: background-color var(--transition-fast);
+}
+.model-detail summary:is(:hover, :focus-visible) { background-color: var(--card-hover); }
+.model-detail summary:focus-visible { outline-offset: var(--focus-inset); }
+.model-detail summary:active { background-color: var(--deep); }
 .model-detail summary::-webkit-details-marker { display: none; }
 .model-detail summary::before { content: '＋'; display: inline-block; width: 20px; color: var(--aqua); }
 .model-detail[open] summary::before { content: '−'; }
@@ -749,11 +753,8 @@ onBeforeUnmount(() => {
   padding: var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-feature);
-  background: linear-gradient(145deg, rgba(11, 52, 72, 0.68), rgba(6, 24, 44, 0.88));
-  box-shadow: 0 12px 30px rgba(1, 8, 18, 0.16);
-  transition: transform var(--motion-standard) var(--ease-standard), border-color var(--motion-standard) var(--ease-standard), background var(--motion-standard) var(--ease-standard);
+  background: var(--card);
 }
-.user-card:hover { transform: translateY(-3px); border-color: rgba(39, 208, 196, 0.42); background: linear-gradient(145deg, rgba(13, 62, 84, 0.78), rgba(6, 24, 44, 0.92)); }
 .user-icon { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: var(--space-3); border: 1px solid rgba(39, 208, 196, 0.28); border-radius: 13px; color: var(--aqua); background: rgba(39, 208, 196, 0.1); font-size: 22px; }
 .user-title { margin: 0 0 7px; color: var(--white); font-size: 15px; }
 .user-text { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.75; }
@@ -780,7 +781,7 @@ onBeforeUnmount(() => {
 .iteration-focus-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.8; }
 .reference-list { margin: 0; padding-left: 24px; color: var(--muted); font-size: 12px; line-height: 1.8; }
 .reference-list li { padding-left: 6px; margin-bottom: 10px; }
-.reference-citation { display: block; color: var(--foam); overflow-wrap: anywhere; }
+.reference-citation { display: block; overflow-wrap: anywhere; }
 .reference-note { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 
 @media (max-width: 768px) {

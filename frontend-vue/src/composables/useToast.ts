@@ -5,17 +5,26 @@ import type { ToastItem, ToastType } from '@/types'
 
 /** 全局共享的 Toast 列表 */
 const toasts = ref<ToastItem[]>([])
+const expiryTimers = new Map<number, number>()
 let seed = 0
 
-/** 移除指定 Toast（带离场动画后再删除） */
+function pauseToast(id: number): void {
+  const timer = expiryTimers.get(id)
+  if (timer !== undefined) window.clearTimeout(timer)
+  expiryTimers.delete(id)
+}
+
 function removeToast(id: number): void {
-  const target = toasts.value.find((t) => t.id === id)
-  if (!target) return
-  target.leaving = true
-  // 等待离场动画结束后真正移除
-  window.setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
-  }, 300)
+  pauseToast(id)
+  toasts.value = toasts.value.filter((item) => item.id !== id)
+}
+
+function resumeToast(id: number): void {
+  pauseToast(id)
+  const item = toasts.value.find((toast) => toast.id === id)
+  if (item && item.duration > 0) {
+    expiryTimers.set(id, window.setTimeout(() => removeToast(id), item.duration))
+  }
 }
 /**
  * 展示一条 Toast 通知
@@ -25,10 +34,8 @@ function removeToast(id: number): void {
  */
 function showToast(message: string, type: ToastType = 'error', duration = 3000): void {
   const id = ++seed
-  toasts.value.push({ id, message, type, duration, leaving: false })
-  if (duration > 0) {
-    window.setTimeout(() => removeToast(id), duration)
-  }
+  toasts.value.push({ id, message, type, duration })
+  resumeToast(id)
 }
 
 /** 便捷方法 */
@@ -39,5 +46,5 @@ const toast = {
 }
 
 export function useToast() {
-  return { toasts, showToast, removeToast, toast }
+  return { toasts, showToast, pauseToast, resumeToast, removeToast, toast }
 }
