@@ -10,7 +10,8 @@ import { useApi, ApiError, type ServiceReadiness } from '@/composables/useApi'
 import { GUIDE_KEY, HISTORY_KEY, LEGACY_GUIDE_KEY, LEGACY_MODEL_KEY, MAX_HISTORY, MODEL_KEY } from '@/config'
 import type { PredictionResult, FreshnessLabel, HistoryRecord, RequestProvenance } from '@/types'
 import { blobToDataUrl, MAX_IMAGE_FILE_BYTES, prepareImageAssets, type ImageQualityWarning } from '@/utils/imageAssets'
-import { confidenceLevel } from '@/utils/prediction'
+import { confidenceLevel, freshnessSearchTerms } from '@/utils/prediction'
+import { compareHistoryDateKeys, formatHistoryDate, historyDayKeys, parseHistoryDate } from '@/utils/historyDate'
 import { useMotionPreference } from '@/composables/useMotionPreference'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
 import ModelStatusCard from '@/components/ModelStatusCard.vue'
@@ -129,24 +130,61 @@ const filterType = ref<'all' | 'high' | 'mid' | 'low' | 'fav'>('all')
 const historyRefreshKey = ref(0)
 let historyTimer: number | null = null
 
-const favorites = computed(() => history.value.filter((r) => r.favorite))
+const historyEntries = computed(() => history.value.map((record) => {
+  const date = parseHistoryDate(record.timestamp)
+  const formatted = date ? formatHistoryDate(date, locale.value) : null
+  return { record, date, formatted }
+}))
 
 const filteredHistory = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return history.value.filter((r) => {
+  return historyEntries.value.filter(({ record: r, date }) => {
     if (filterType.value === 'fav' && !r.favorite) return false
     if (filterType.value !== 'all' && filterType.value !== 'fav') {
       const level = r.prediction?.freshness_level
       const expected: FreshnessLabel = filterType.value === 'high' ? 0 : filterType.value === 'mid' ? 1 : 2
       if (level !== expected) return false
     }
-    if (q) {
-      const label = String(r.prediction?.freshness_label ?? '').toLowerCase()
-      if (!label.includes(q) && !r.id.includes(q)) return false
-    }
-    return true
+    if (!q || q === date?.dayKey) return true
+    const grade = r.prediction?.freshness_level
+    return [r.id, ...(r.searchLabels ?? []), ...(grade === undefined ? [] : freshnessSearchTerms(grade))]
+      .some((label) => label.toLowerCase().includes(q))
   })
 })
+
+const historyCalendar = computed(() => {
+  void historyRefreshKey.value
+  return historyDayKeys()
+})
+
+const historyGroups = computed(() => {
+  const groups = new Map<string | null, typeof filteredHistory.value>()
+  for (const entry of filteredHistory.value) {
+    const key = entry.date?.dayKey ?? null
+    const entries = groups.get(key)
+    if (entries) entries.push(entry)
+    else groups.set(key, [entry])
+  }
+  return Array.from(groups, ([key, entries]) => ({ key, entries }))
+    .sort((left, right) => compareHistoryDateKeys(left.key, right.key))
+})
+
+function historyGroupTitle(key: string | null, formattedDate?: string): string {
+  if (key === historyCalendar.value.today) return t('home.history.today')
+  if (key === historyCalendar.value.yesterday) return t('home.history.yesterday')
+  return formattedDate ?? t('home.history.unknown_date')
+}
+
+function clearHistoryFilters(): void {
+  searchQuery.value = ''
+  filterType.value = 'all'
+  historySearch.value?.focus()
+}
+
+function focusUpload(): void {
+  document.getElementById('upload-title')?.focus({ preventScroll: true })
+  document.getElementById('uploadZone')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
 
 function setComparisonImage(source: Blob | string | null): void {
   if (comparisonImage.value.startsWith('blob:')) URL.revokeObjectURL(comparisonImage.value)
@@ -634,8 +672,16 @@ function onHistoryStorage(event: StorageEvent): void {
   if (event.newValue === '[]' || !history.value.length) dismissUndo()
 }
 
-async function onToggleFavorite(id: string): Promise<void> {
-  if (!await toggleFavorite(id)) toast.error(t('home.history.storage_failed'))
+async function onToggleFavorite(id: string, event: MouseEvent): Promise<void> {
+  const trigger = event.currentTarget
+  if (!await toggleFavorite(id)) {
+    toast.error(t('home.history.storage_failed'))
+    return
+  }
+  await nextTick()
+  if (event.detail === 0 && trigger instanceof HTMLElement && !trigger.isConnected && document.activeElement === document.body) {
+    historySearch.value?.focus()
+  }
 }
 
 function keepHistorySearchVisible(): void {
@@ -770,22 +816,6 @@ function refreshReadiness(): Promise<void> {
 }
 
 // ============ 相对时间 ============
-function relativeTime(iso: string): string {
-  void historyRefreshKey.value // 依赖刷新触发
-  const then = new Date(iso).getTime()
-  if (!Number.isFinite(then)) return t('home.provenance.unknown')
-  const diff = Date.now() - then
-  const sec = Math.floor(diff / 1000)
-  const min = Math.floor(sec / 60)
-  const hr = Math.floor(min / 60)
-  const day = Math.floor(hr / 24)
-  if (sec < 60) return t('home.rel_time.now')
-  if (min < 60) return `${min}${t('home.rel_time.min_ago')}`
-  if (hr < 24) return `${hr}${t('home.rel_time.hr_ago')}`
-  if (day < 30) return `${day}${t('home.rel_time.day_ago')}`
-  return new Date(iso).toLocaleDateString(locale.value === 'zh' ? 'zh-CN' : 'en-US')
-}
-
 // ============ 置信度仪表盘 ============
 const gaugeRadius = 52
 const gaugeCircumference = 2 * Math.PI * gaugeRadius
@@ -1233,7 +1263,7 @@ function closeLowConfidenceModal(): void {
   <!-- ============ 上传区 ============ -->
   <section id="uploadZone" aria-labelledby="upload-title">
     <div class="section-head">
-      <h2 id="upload-title" class="section-title">{{ t('home.upload.title') }}</h2>
+      <h2 id="upload-title" class="section-title" tabindex="-1">{{ t('home.upload.title') }}</h2>
       <span class="section-hint">{{ t('home.upload.section_hint') }}</span>
     </div>
     <ModelStatusCard
@@ -1491,7 +1521,7 @@ function closeLowConfidenceModal(): void {
         class="history-search"
         type="search"
         :aria-label="t('home.history.search')"
-        :placeholder="t('home.history.search')"
+        :placeholder="t('home.history.search_placeholder')"
         @focus="keepHistorySearchVisible"
       />
       <div class="select-field">
@@ -1507,42 +1537,66 @@ function closeLowConfidenceModal(): void {
     </div>
     <p v-if="storageError" class="storage-warning" role="alert">{{ t('home.history.storage_failed') }}</p>
     <p v-if="legacyCleanupFailed" class="storage-warning" role="status">{{ t('home.history.legacy_cleanup_failed') }}</p>
-    <div v-if="filteredHistory.length === 0" class="glass-card empty-state">
-      {{ t('home.history.empty') }}
+    <p class="sr-only" data-testid="history-match-status" role="status">
+      {{ !history.length ? t('home.history.empty') : formatMessage('home.history.match_count', { count: filteredHistory.length }) }}
+    </p>
+    <div v-if="!history.length" class="glass-card empty-state">
+      <h3>{{ t('home.history.empty') }}</h3>
+      <p>{{ t('home.history.empty_help') }}</p>
+      <a class="btn alt small" href="#uploadZone" @click.prevent="focusUpload">{{ t('home.history.go_upload') }}</a>
     </div>
-    <ul v-else class="history-list">
-      <li v-for="rec in filteredHistory" :key="rec.id" class="history-item">
-        <button class="history-open" type="button" @click="loadHistoryRecord(rec)">
-          <img v-if="rec.data" :src="rec.data" class="history-thumb" alt="" loading="lazy" />
-          <span v-else class="history-thumb history-thumb-empty" aria-hidden="true">—</span>
-          <span class="history-info">
-            <span class="history-level" :style="{ color: rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? 'var(--muted)' : freshnessMeta(rec.prediction?.freshness_level).color }">
-              {{ rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? t('home.result.unreliable') : freshnessMeta(rec.prediction?.freshness_level).label }}
-            </span>
-            <span class="history-conf">
-              {{ rec.prediction ? ((rec.prediction.confidence_score ?? 0) * 100).toFixed(0) + '%' : '-' }}
-            </span>
-            <span class="history-time">{{ relativeTime(rec.timestamp) }}</span>
-          </span>
-        </button>
-        <div class="history-actions">
-          <button
-            class="icon-btn"
-            type="button"
-            :class="{ active: rec.favorite }"
-            :aria-label="t('home.history.filter_fav')"
-            :aria-pressed="Boolean(rec.favorite)"
-            @click="onToggleFavorite(rec.id)"
-          >{{ rec.favorite ? '★' : '☆' }}</button>
-          <button
-            class="icon-btn del"
-            type="button"
-            :aria-label="t('home.history.delete_record')"
-            @click="onDeleteHistory(rec.id, $event)"
-          >✕</button>
-        </div>
-      </li>
-    </ul>
+    <div v-else-if="filterType === 'fav' && !history.some((record) => record.favorite)" class="glass-card empty-state">
+      <h3>{{ t('home.history.empty_favorites') }}</h3>
+      <p>{{ t('home.history.favorites_help') }}</p>
+      <button class="btn alt small" type="button" @click="clearHistoryFilters">{{ t('home.history.show_all') }}</button>
+    </div>
+    <div v-else-if="!historyGroups.length" class="glass-card empty-state">
+      <h3>{{ t('home.history.no_matches') }}</h3>
+      <button class="btn alt small" type="button" @click="clearHistoryFilters">{{ t('home.history.clear_filters') }}</button>
+    </div>
+    <div v-else class="history-groups">
+      <section v-for="{ key, entries } in historyGroups" :key="key ?? 'unknown'" class="history-group">
+        <h3 class="history-group-title">
+          <time v-if="key" :datetime="key" :title="entries[0].formatted?.date">{{ historyGroupTitle(key, entries[0].formatted?.date) }}</time>
+          <template v-else>{{ t('home.history.unknown_date') }}</template>
+        </h3>
+        <ul class="history-list">
+          <li v-for="{ record: rec, date, formatted } in entries" :key="rec.id" class="history-item">
+            <button class="history-open" type="button" @click="loadHistoryRecord(rec)">
+              <img v-if="rec.data" :src="rec.data" class="history-thumb" alt="" loading="lazy" />
+              <span v-else class="history-thumb history-thumb-empty" aria-hidden="true">—</span>
+              <span class="history-info">
+                <span class="history-level" :style="{ color: rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? 'var(--muted)' : freshnessMeta(rec.prediction?.freshness_level).color }">
+                  {{ rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? t('home.result.unreliable') : freshnessMeta(rec.prediction?.freshness_level).label }}
+                </span>
+                <span class="history-conf">
+                  {{ rec.prediction ? ((rec.prediction.confidence_score ?? 0) * 100).toFixed(0) + '%' : '-' }}
+                </span>
+                <time v-if="date && formatted?.time" class="history-time" :datetime="date.dateTime">
+                  <span class="sr-only">{{ t('home.history.recorded_time') }}</span>{{ formatted.time }}
+                </time>
+              </span>
+            </button>
+            <div class="history-actions">
+              <button
+                class="icon-btn"
+                type="button"
+                :class="{ active: rec.favorite }"
+                :aria-label="t('home.history.filter_fav')"
+                :aria-pressed="Boolean(rec.favorite)"
+                @click="onToggleFavorite(rec.id, $event)"
+              >{{ rec.favorite ? '★' : '☆' }}</button>
+              <button
+                class="icon-btn del"
+                type="button"
+                :aria-label="t('home.history.delete_record')"
+                @click="onDeleteHistory(rec.id, $event)"
+              >✕</button>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
   </section>
 </template>
 
@@ -1964,6 +2018,9 @@ function closeLowConfidenceModal(): void {
 .empty-state {
   text-align: center; padding: var(--space-6); color: var(--muted); font-size: 14px;
 }
+.empty-state h3 { margin: 0; color: var(--foam); font-size: 1rem; }
+.empty-state p { margin: var(--space-2) 0 0; }
+.empty-state .btn { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-3); }
 
 /* ============ 历史记录 ============ */
 .history-controls {
@@ -1983,6 +2040,9 @@ function closeLowConfidenceModal(): void {
   .history-search { font-size: 16px; }
 }
 .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.history-groups { display: grid; gap: var(--space-5); }
+.history-group { margin-bottom: 0; }
+.history-group-title { margin: 0 0 var(--space-2); color: var(--foam); font-size: 14px; }
 .history-item {
   display: flex; align-items: center; gap: var(--space-3); padding: 10px 14px;
   border-radius: var(--radius-md); background: var(--card); border: 1px solid var(--border);
@@ -2000,7 +2060,7 @@ function closeLowConfidenceModal(): void {
 .history-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .history-level { font-size: 14px; font-weight: 700; }
 .history-conf { font-size: 12px; color: var(--muted); }
-.history-time { font-size: 11.5px; color: var(--muted); }
+.history-time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .history-thumb-empty { display: inline-grid; place-items: center; color: var(--muted); background: var(--card-hover); }
 .storage-warning { margin: 0 0 var(--space-4); padding: 12px 14px; border: 1px solid rgba(226, 112, 89, .55); border-radius: var(--radius-md); color: var(--foam); background: rgba(133, 43, 39, .22); font-size: 13px; line-height: 1.6; }
 .history-undo {
@@ -2105,7 +2165,6 @@ function closeLowConfidenceModal(): void {
   .result-primary-confidence { grid-column: auto; padding: 14px 10px; }
   .tab { padding-inline: var(--space-1); font-size: 12.5px; }
   .history-thumb { width: 40px; height: 40px; }
-  .history-time { display: none; }
   .preview-actions { flex-direction: column; }
   .preview-actions .btn { width: 100%; }
   .guide-modal { padding: var(--space-5); }

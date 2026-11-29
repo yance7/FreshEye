@@ -127,7 +127,7 @@ test('history keeps its own model, times, and provenance and leaves missing valu
     weightsSha256: hash
   }
   await openHome(page, [
-    { id: 'recorded', duration: 3650, prediction: { ...prediction, model_version: 'v1' }, provenance: currentProvenance },
+    { id: 'recorded', duration: 3650, timestamp: '2026-11-29T10:15:45+08:00', prediction: { ...prediction, model_version: 'v1' }, provenance: currentProvenance },
     { id: 'legacy', processingTime: '250', freshnessLevel: 0, freshnessLabel: 0, confidenceScore: 0.97, modelVersion: 'v1', timestamp: '2026-11-28T07:30:00Z' },
     { id: 'no-recorded-input', duration: 0, prediction: { ...prediction, timestamp: '', model_version: '' } }
   ])

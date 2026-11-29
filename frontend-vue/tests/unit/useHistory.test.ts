@@ -43,6 +43,21 @@ describe('legacy history migration', () => {
     expect(history.value[0].timestamp).toBe('')
   })
 
+  it('preserves older search labels without using the prediction time as the record time', async () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([{
+      id: 'older', freshnessLevel: 'Fresh', freshnessLabel: 'custom-record-label',
+      prediction: { confidence_score: 0.9, timestamp: '2026-11-29T10:15:00Z' }
+    }]))
+    initHistory()
+    expect(history.value[0].prediction?.timestamp).toBe('2026-11-29T10:15:00Z')
+    expect(history.value[0].prediction?.freshness_level).toBe(1)
+    expect(history.value[0].timestamp).toBe('')
+    expect(history.value[0].searchLabels).toContain('custom-record-label')
+    await toggleFavorite('older')
+    initHistory()
+    expect(history.value[0].searchLabels).toContain('custom-record-label')
+  })
+
   it('retains request and cache provenance after reload', async () => {
     initHistory()
     vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(_: string) { queueMicrotask(() => this.onerror?.()) } })

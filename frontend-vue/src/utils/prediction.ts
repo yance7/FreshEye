@@ -27,6 +27,10 @@ const probabilityKeys: Record<FreshnessLabel, string[]> = {
   2: ['2', '不新鲜', 'Not Fresh', 'not_fresh', 'notFresh']
 }
 
+export function freshnessSearchTerms(label: FreshnessLabel): readonly string[] {
+  return probabilityKeys[label]
+}
+
 function readProbabilities(raw: unknown): ProbabilityMap {
   const source = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const valueAt = (index: FreshnessLabel): number =>

@@ -124,7 +124,8 @@ const zh = {
     },
     history: {
       title: '历史记录',
-      search: '搜索记录...',
+      search: '搜索历史记录',
+      search_placeholder: '等级、编号或 YYYY-MM-DD',
       filter_all: '全部',
       filter_high: '高度新鲜',
       filter_mid: '新鲜',
@@ -142,6 +143,18 @@ const zh = {
       undo: '撤销',
       undo_full: '历史已有 50 条，无法恢复已删除的结果。',
       empty: '暂无历史记录',
+      empty_help: '上传照片并完成分析后，可在这里查看结果。',
+      go_upload: '前往上传',
+      empty_favorites: '还没有收藏',
+      favorites_help: '点按记录旁的星标即可收藏。',
+      show_all: '查看全部记录',
+      no_matches: '没有匹配的记录',
+      match_count: '匹配记录数：{{count}}',
+      clear_filters: '清除筛选',
+      today: '今天',
+      yesterday: '昨天',
+      unknown_date: '日期未知',
+      recorded_time: '记录时间：',
       storage_failed: '无法保存历史更改。请检查浏览器可用存储后重试。',
       legacy_cleanup_failed: '当前历史已保存，部分旧版存储记录未能清理。',
       result_not_saved: '本次结果未存入历史。'
@@ -201,7 +214,6 @@ const zh = {
     },
     scan: { connecting: '正在连接 AI 服务', starting: '服务已连接，准备分析', analyzing: '正在分析鱼眼特征', heatmap: '正在生成热力图', done: '分析完成', waiting: '正在等待服务返回分析结果，首次唤醒可能较慢', waking: '正在尝试唤醒云端推理服务…' },
     status: { checking: '正在检查模型状态', online: 'AI 服务在线', offline: 'AI 服务暂时离线', waking: '云端推理服务正在启动。', unreachable: '暂时无法联系推理服务，仍可尝试分析。', model_on_demand: '所选模型在首次使用时加载。', model_loading: '所选模型正在加载。', model_ready: '模型已就绪', model_unavailable: '所选模型当前不可用，可切换模型或稍后重试。', model_unknown: '所选模型状态未知，仍可尝试分析。', refresh: '刷新状态', refreshing: '正在刷新…' },
-    rel_time: { now: '刚刚', min_ago: '分钟前', hr_ago: '小时前', day_ago: '天前' },
     detail: {
       appearance_items: {
         cornea: '角膜状态',

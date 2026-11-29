@@ -124,7 +124,8 @@ const en = {
     },
     history: {
       title: 'History',
-      search: 'Search...',
+      search: 'Search history',
+      search_placeholder: 'Label, ID or YYYY-MM-DD',
       filter_all: 'All',
       filter_high: 'Highly Fresh',
       filter_mid: 'Fresh',
@@ -142,6 +143,18 @@ const en = {
       undo: 'Undo',
       undo_full: 'History already has 50 records. The deleted result could not be restored.',
       empty: 'No history',
+      empty_help: 'Your analyses appear here after you upload a photo.',
+      go_upload: 'Go to upload',
+      empty_favorites: 'No favorites yet',
+      favorites_help: 'Tap the star on a record to add it to Favorites.',
+      show_all: 'Show all records',
+      no_matches: 'No matching records',
+      match_count: 'Matching records: {{count}}',
+      clear_filters: 'Clear filters',
+      today: 'Today',
+      yesterday: 'Yesterday',
+      unknown_date: 'Unknown date',
+      recorded_time: 'Record time:',
       storage_failed: 'Could not save this history change. Check available browser storage and try again.',
       legacy_cleanup_failed: 'Current history was saved. Some older storage entries could not be removed.',
       result_not_saved: 'This result was not saved to history.'
@@ -201,7 +214,6 @@ const en = {
     },
     scan: { connecting: 'Connecting to AI service', starting: 'Service ready · preparing analysis', analyzing: 'Analyzing fish-eye features', heatmap: 'Generating Grad-CAM heatmap', done: 'Analysis complete', waiting: 'Waiting for the analysis response; waking the service may take longer.', waking: 'Trying to wake the cloud service…' },
     status: { checking: 'Checking model status', online: 'AI service online', offline: 'AI service temporarily offline', waking: 'The cloud service is starting.', unreachable: 'The cloud service is unreachable. You can still try.', model_on_demand: 'The selected model loads on first use.', model_loading: 'The selected model is loading.', model_ready: 'Model ready', model_unavailable: 'Selected model is unavailable; switch models or retry later.', model_unknown: 'Selected model status is unknown; you can still try.', refresh: 'Refresh status', refreshing: 'Refreshing…' },
-    rel_time: { now: 'just now', min_ago: 'm ago', hr_ago: 'h ago', day_ago: 'd ago' },
     detail: {
       appearance_items: {
         cornea: 'Cornea',

@@ -55,6 +55,8 @@ export interface HistoryRecord {
   favorite: boolean
   /** 关联的预测结果 */
   prediction?: PredictionResult
+  /** Older records can carry label text outside the standard grade names. */
+  searchLabels?: string[]
   /** 关联的热力图 */
   heatmap?: string
   /** The thumbnail and uploaded image came from the same oriented, uncropped frame. */

@@ -134,11 +134,12 @@ function normalizeRecord(raw: unknown, favoriteIds: Set<string>, legacy: boolean
   const nestedPrediction = source.prediction && typeof source.prediction === 'object'
     ? source.prediction as Record<string, unknown>
     : {}
+  const rawLabel = nestedPrediction.freshness_label ?? nestedPrediction.freshnessLabel ?? source.freshnessLabel
   const hasPrediction = Boolean(source.prediction) || 'freshnessLevel' in source || 'freshnessLabel' in source || 'confidenceScore' in source || 'probabilityValues' in source
   const prediction: PredictionResult | undefined = hasPrediction
     ? normalizePrediction({
-        freshness_level: nestedPrediction.freshness_level ?? nestedPrediction.freshnessLevel ?? source.freshnessLevel,
-        freshness_label: nestedPrediction.freshness_label ?? nestedPrediction.freshnessLabel ?? source.freshnessLabel,
+        freshness_level: nestedPrediction.freshness_level ?? nestedPrediction.freshnessLevel ?? source.freshnessLevel ?? rawLabel,
+        freshness_label: rawLabel,
         confidence_score: nestedPrediction.confidence_score ?? nestedPrediction.confidenceScore ?? source.confidenceScore,
         all_probabilities: nestedPrediction.all_probabilities ?? nestedPrediction.probabilityValues ?? source.probabilityValues ?? source.probabilities,
         description: nestedPrediction.description ?? source.description,
@@ -162,13 +163,19 @@ function normalizeRecord(raw: unknown, favoriteIds: Set<string>, legacy: boolean
     weightsSha256: typeof rawProvenance.weightsSha256 === 'string' ? rawProvenance.weightsSha256 : ''
   } : undefined
   const id = String(source.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+  const retainedLabels: unknown[] = Array.isArray(source.searchLabels) ? source.searchLabels : []
+  const labels = new Set([...retainedLabels, rawLabel, nestedPrediction.freshness_level,
+    nestedPrediction.freshnessLevel, source.freshnessLevel]
+    .filter((label): label is string => typeof label === 'string' && Boolean(label.trim()) && !/^[012]$/.test(label.trim()))
+    .map((label) => label.trim()))
   return {
     id,
     data: typeof data === 'string' ? data : '',
     duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
-    timestamp: String(source.timestamp ?? prediction?.timestamp ?? ''),
+    timestamp: typeof source.timestamp === 'string' ? source.timestamp : '',
     favorite: Boolean(source.favorite) || ((legacy || source.favorite == null) && favoriteIds.has(id)),
     prediction,
+    searchLabels: labels.size ? [...labels] : undefined,
     heatmap: String(source.heatmap ?? source.heatmapThumbnail ?? ''),
     comparisonFrame: source.comparisonFrame === 'full-frame' ? 'full-frame' : undefined,
     provenance
