@@ -61,10 +61,11 @@ function restoreFocus(): void {
 }
 
 async function activate(): Promise<void> {
-  focusedBeforeOpen = document.activeElement instanceof HTMLElement ? document.activeElement : null
   lockBody()
   await nextTick()
   if (!props.open || !dialogRef.value) return
+  // Another dialog may restore the underlying control during the same render.
+  focusedBeforeOpen = document.activeElement instanceof HTMLElement ? document.activeElement : null
 
   if (props.initialFocus === 'dialog') {
     dialogRef.value.focus()

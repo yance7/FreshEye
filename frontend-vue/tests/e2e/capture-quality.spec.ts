@@ -69,6 +69,7 @@ for (const { kind, width, states } of [
       await trigger.click()
       const dialog = page.getByRole('dialog', { name: 'Photo examples' })
       await expect(dialog.getByRole('radio', { name: label })).toBeChecked()
+      await expect.poll(() => dialog.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(600)
       await expect(dialog.getByRole('link', { name: 'Open the guide in a new tab' })).toHaveAttribute('href', './guide.html#photo-' + hash)
       await dialog.getByRole('radio', { name: 'Clear', exact: true }).check()
       await expect(dialog.getByRole('link', { name: 'Open the guide in a new tab' })).toHaveAttribute('href', './guide.html#photo-clear')
@@ -83,3 +84,33 @@ for (const { kind, width, states } of [
     expect(predictionCalls).toEqual(['POST'])
   })
 }
+
+test('returns focus to the photo example link after a result dialog waits for it to close', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('fresheye-onboarded', '1')
+    localStorage.setItem('fresheye-language', 'en')
+  })
+  await page.route('**/health*', (route) => route.fulfill({ json: { status: 'ok' } }))
+  let sendResult!: () => void
+  const ready = new Promise<void>((resolve) => { sendResult = resolve })
+  await page.route('**/predict_with_gradcam*', async (route) => {
+    await ready
+    await route.fulfill({ json: { prediction: { freshness_level: 1, freshness_label: 1, confidence_score: 0.46, all_probabilities: { 0: 0.31, 1: 0.46, 2: 0.23 } } } })
+  })
+  await page.goto('/')
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'blur.png', mimeType: 'image/png', buffer: await warningImage(page, 'blur')
+  })
+  await page.locator('.preview-actions .btn').first().click()
+  const trigger = page.getByTestId('image-quality').getByRole('button', { name: /View photo example/ })
+  await trigger.click()
+  const photoDialog = page.getByRole('dialog', { name: 'Photo examples' })
+  await expect(photoDialog.getByRole('button', { name: 'Close' })).toBeFocused()
+  sendResult()
+  await expect(page.locator('#result-section')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(photoDialog).toBeHidden()
+  await expect(page.getByTestId('low-confidence-retry')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})

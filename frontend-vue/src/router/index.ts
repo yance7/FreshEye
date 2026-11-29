@@ -61,8 +61,8 @@ const router = createRouter({
   scrollBehavior(to, _from, savedPosition) {
     // About resolves fragments after the async view and mobile directory are laid out.
     if (to.name === 'about' && to.hash) return false
-    if (to.name === 'guide' && photoExampleFromHash(to.hash)) return false
     if (savedPosition) return savedPosition
+    if (to.name === 'guide' && photoExampleFromHash(to.hash)) return false
     return { top: 0 }
   }
 })

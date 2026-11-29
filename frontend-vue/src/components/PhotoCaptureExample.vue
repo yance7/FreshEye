@@ -36,7 +36,6 @@ const sampleImage = `${import.meta.env.BASE_URL}assets/samples/highly-fresh.webp
           :alt="t(`guide.examples.${mode}.alt`)"
           width="600"
           height="600"
-          loading="lazy"
           decoding="async"
         />
       </figure>
