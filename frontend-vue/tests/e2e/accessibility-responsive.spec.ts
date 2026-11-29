@@ -89,7 +89,8 @@ test('keeps reduced motion final states and landscape dialogs reachable', async 
   await page.goto('/')
   await dismissGuide(page)
 
-  await expect.poll(() => page.locator('.reveal').first().evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+  await expect(page.locator('#hero-title')).toHaveCSS('opacity', '1')
+  await expect(page.locator('#hero-title')).toHaveCSS('animation-name', 'none')
   await expect(page.locator('.bubble')).toHaveCount(0)
 
   const cameraChunks = () => page.evaluate(() => performance.getEntriesByType('resource')

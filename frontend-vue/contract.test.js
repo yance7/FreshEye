@@ -255,8 +255,6 @@ test('motion policy and navigation focus respond to live device capabilities', (
     assert.match(motion, new RegExp(marker));
   }
   assert.match(motion, /visibilitychange/);
-  assert.match(app, /function observeTree/);
-  assert.match(app, /mutation\.addedNodes/);
   assert.match(app, /id="main-content" tabindex="-1"/);
   assert.match(navbar, /route\.fullPath/);
   assert.match(navbar, /min-width: 901px/);

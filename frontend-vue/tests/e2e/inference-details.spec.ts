@@ -65,6 +65,8 @@ test('three result tabs use stable links and retain the selected tab across lang
   await expect(vision).toHaveCSS('outline-style', 'solid')
   await expect(overview).toHaveAttribute('tabindex', '-1')
   await expect(vision).toHaveAttribute('tabindex', '0')
+  await expect(page.getByRole('tabpanel', { name: 'AI Vision' })).toHaveCSS('animation-name', 'none')
+  await expect(page.getByRole('tabpanel', { name: 'AI Vision' })).toHaveCSS('opacity', '1')
   await expect(page.getByRole('slider', { name: 'Heatmap visibility' })).toBeVisible()
   await page.keyboard.press('End')
   await expect(inference).toBeFocused()
