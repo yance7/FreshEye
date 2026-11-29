@@ -178,6 +178,8 @@ test('keeps keyboard focus visible inside clipped model disclosures', async ({ p
   const summary = page.locator('.model-detail summary').first()
   await summary.focus()
   await expect(summary).toHaveCSS('outline-offset', '-3px')
+  const panelRadius = await summary.evaluate((node) => getComputedStyle(node.parentElement!).borderTopLeftRadius)
+  await expect(summary).toHaveCSS('border-top-left-radius', panelRadius)
   await summary.press('Space')
   await expect(summary).toBeFocused()
   await expect(page.locator('.model-detail').first()).toHaveAttribute('open', '')

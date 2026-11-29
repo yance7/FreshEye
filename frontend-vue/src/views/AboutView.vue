@@ -587,6 +587,7 @@ onBeforeUnmount(() => {
 .model-detail summary {
   min-height: 44px;
   padding: var(--space-4);
+  border-radius: var(--radius-card);
   color: var(--foam);
   cursor: pointer;
   font-size: 14px;
