@@ -8,12 +8,24 @@ import { normalizePrediction } from '@/utils/prediction'
 /** 全局共享的历史记录列表 */
 const history = ref<HistoryRecord[]>([])
 const storageError = ref(false)
+const legacyCleanupFailed = ref(false)
+let storedHistory: string | null = null
+
+export interface DeletedHistoryRecord {
+  record: HistoryRecord
+  previousIds: string[]
+  nextIds: string[]
+}
+
+type ClearOutcome = 'cleared' | 'legacy-cleanup-failed' | 'scope-changed' | 'cancelled' | 'failed'
+type RestoreOutcome = 'restored' | 'already-present' | 'invalidated' | 'full' | 'failed'
 
 /** 从 localStorage 读取历史记录 */
 function loadHistory(): { records: unknown[]; legacy: boolean } {
   for (const key of [HISTORY_KEY, ...LEGACY_HISTORY_KEYS]) {
     try {
       const raw = localStorage.getItem(key)
+      if (key === HISTORY_KEY) storedHistory = raw
       if (!raw) continue
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && (key === HISTORY_KEY || parsed.length > 0)) {
@@ -46,7 +58,9 @@ function loadFavoriteIds(): Set<string> {
 /** 写入 localStorage */
 function saveHistory(list: HistoryRecord[]): boolean {
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list))
+    const serialized = JSON.stringify(list)
+    localStorage.setItem(HISTORY_KEY, serialized)
+    storedHistory = serialized
     storageError.value = false
     return true
   } catch {
@@ -56,12 +70,60 @@ function saveHistory(list: HistoryRecord[]): boolean {
 }
 
 function removeLegacyCopies(): boolean {
+  let removed = true
+  for (const key of [...LEGACY_HISTORY_KEYS, FAVORITES_KEY, ...LEGACY_FAVORITES_KEYS]) {
+    try { localStorage.removeItem(key) }
+    catch { removed = false }
+  }
+  legacyCleanupFailed.value = !removed
+  return removed
+}
+
+function commitHistory(list: HistoryRecord[]): boolean {
+  if (!saveHistory(list)) return false
+  history.value = list
+  return true
+}
+
+function normalizeRecords(records: unknown[], legacy: boolean): HistoryRecord[] {
+  const favoriteIds = loadFavoriteIds()
+  return records.map((record) => normalizeRecord(record, favoriteIds, legacy))
+    .filter((record): record is HistoryRecord => record !== null)
+    .slice(0, MAX_HISTORY)
+}
+
+function refreshStoredHistory(): boolean {
   try {
-    for (const key of [...LEGACY_HISTORY_KEYS, FAVORITES_KEY, ...LEGACY_FAVORITES_KEYS]) localStorage.removeItem(key)
+    const raw = localStorage.getItem(HISTORY_KEY)
+    if (raw === storedHistory) return true
+    const records: unknown = raw === null ? [] : JSON.parse(raw)
+    if (!Array.isArray(records)) {
+      storageError.value = true
+      return false
+    }
+    history.value = normalizeRecords(records, false)
+    storedHistory = raw
     return true
   } catch {
     storageError.value = true
     return false
+  }
+}
+
+/** Serialize cooperating tabs where Web Locks are available. Always reread before changing data. */
+async function updateHistory<Result>(failure: Result, update: (changed: boolean) => Result): Promise<Result> {
+  function execute(): Result {
+    const previousStorage = storedHistory
+    return refreshStoredHistory() ? update(storedHistory !== previousStorage) : failure
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return await navigator.locks.request(HISTORY_KEY, execute)
+    }
+    return execute()
+  } catch {
+    storageError.value = true
+    return failure
   }
 }
 
@@ -145,13 +207,10 @@ function compressThumbnail(dataUrl: string, maxSize = 160): Promise<string> {
 /** 初始化：从 localStorage 载入到响应式列表 */
 function initHistory(): void {
   storageError.value = false
+  legacyCleanupFailed.value = false
   const { records, legacy } = loadHistory()
-  const favoriteIds = loadFavoriteIds()
-  history.value = records
-    .map((record) => normalizeRecord(record, favoriteIds, legacy))
-    .filter((record): record is HistoryRecord => record !== null)
-    .slice(0, MAX_HISTORY)
-  if (legacy && saveHistory(history.value)) removeLegacyCopies()
+  history.value = normalizeRecords(records, legacy)
+  if (legacy) void updateHistory(false, (changed) => !changed && saveHistory(history.value) && removeLegacyCopies())
 }
 
 /**
@@ -174,57 +233,88 @@ async function addHistoryRecord(
     compressThumbnail(data),
     heatmap ? compressThumbnail(heatmap, 320) : Promise.resolve('')
   ])
-  if (!shouldSave()) return null
-  const record: HistoryRecord = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    data: thumb,
-    duration,
-    timestamp: new Date().toISOString(),
-    favorite: false,
-    prediction,
-    heatmap: heatThumb,
-    comparisonFrame,
-    provenance
-  }
-  history.value.unshift(record)
-  if (history.value.length > MAX_HISTORY) {
-    history.value = history.value.slice(0, MAX_HISTORY)
-  }
-  saveHistory(history.value)
-  return record
+  return updateHistory<HistoryRecord | null>(null, () => {
+    if (!shouldSave()) return null
+    const record: HistoryRecord = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      data: thumb,
+      duration,
+      timestamp: new Date().toISOString(),
+      favorite: false,
+      prediction,
+      heatmap: heatThumb,
+      comparisonFrame,
+      provenance
+    }
+    return commitHistory([record, ...history.value].slice(0, MAX_HISTORY)) ? record : null
+  })
 }
 
 /** 删除指定历史记录 */
-function deleteHistory(id: string): boolean {
-  history.value = history.value.filter((r) => r.id !== id)
-  return saveHistory(history.value)
+function deleteHistory(id: string): Promise<DeletedHistoryRecord | null> {
+  return updateHistory<DeletedHistoryRecord | null>(null, () => {
+    const current = history.value
+    const index = current.findIndex((record) => record.id === id)
+    if (index === -1) return null
+    const deletion = {
+      record: current[index],
+      previousIds: current.slice(0, index).map((record) => record.id).reverse(),
+      nextIds: current.slice(index + 1).map((record) => record.id)
+    }
+    return commitHistory(current.filter((record) => record.id !== id)) ? deletion : null
+  })
+}
+
+function restoreHistoryRecord(deletion: DeletedHistoryRecord, canRestore = () => true): Promise<RestoreOutcome> {
+  return updateHistory<RestoreOutcome>('failed', (changed) => {
+    const current = history.value
+    if (!canRestore() || (changed && !current.length)) return 'invalidated'
+    if (current.some((record) => record.id === deletion.record.id)) return 'already-present'
+    if (current.length >= MAX_HISTORY) return 'full'
+
+    const next = current.findIndex((record) => deletion.nextIds.includes(record.id))
+    const previousId = deletion.previousIds.find((id) => current.some((record) => record.id === id))
+    const previous = current.findIndex((record) => record.id === previousId)
+    const index = next >= 0 ? next : previous >= 0 ? previous + 1 : current.length
+    const candidate = [...current]
+    candidate.splice(index, 0, deletion.record)
+    return commitHistory(candidate) ? 'restored' : 'failed'
+  })
 }
 
 /** 清空全部历史记录 */
-function clearAllHistory(): boolean {
-  history.value = []
-  if (!saveHistory(history.value)) return false
-  return removeLegacyCopies()
+function clearAllHistory(expectedIds?: readonly string[], canClear = () => true): Promise<ClearOutcome> {
+  return updateHistory<ClearOutcome>('failed', () => {
+    if (!canClear()) return 'cancelled'
+    const current = history.value
+    if (expectedIds && (current.length !== expectedIds.length
+      || current.some((record, index) => record.id !== expectedIds[index]))) return 'scope-changed'
+    if (!commitHistory([])) return 'failed'
+    return removeLegacyCopies() ? 'cleared' : 'legacy-cleanup-failed'
+  })
 }
 
 /** 切换收藏状态 */
-function toggleFavorite(id: string): boolean {
-  const target = history.value.find((r) => r.id === id)
-  if (target) {
-    target.favorite = !target.favorite
-    return saveHistory(history.value)
-  }
-  return false
+function toggleFavorite(id: string): Promise<boolean> {
+  return updateHistory(false, () => {
+    const target = history.value.find((record) => record.id === id)
+    if (!target) return false
+    return commitHistory(history.value.map((record) => record === target
+      ? { ...record, favorite: !record.favorite }
+      : record))
+  })
 }
 
 export function useHistory() {
   return {
     history,
     storageError,
+    legacyCleanupFailed,
     initHistory,
-    saveHistory,
+    refreshStoredHistory,
     addHistoryRecord,
     deleteHistory,
+    restoreHistoryRecord,
     clearAllHistory,
     toggleFavorite
   }
