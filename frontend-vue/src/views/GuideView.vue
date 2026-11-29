@@ -20,7 +20,11 @@ function alignPhotoExamples(): void {
   if (photoExampleFromHash(route.hash)) photoExamples.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
 }
 
-onMounted(alignPhotoExamples)
+onMounted(() => {
+  if (!photoExampleFromHash(route.hash)) return
+  alignPhotoExamples()
+  photoExamples.value?.querySelector('h2')?.focus({ preventScroll: true })
+})
 watch(() => route.hash, (_hash, previous) => {
   if (!photoExampleFromHash(previous)) alignPhotoExamples()
 }, { flush: 'post' })
@@ -79,7 +83,7 @@ function toggleFaq(idx: number): void {
   <!-- 拍照教程 -->
   <section id="photo-examples" ref="photoExamples" class="reveal">
     <div class="section-head">
-      <h2 class="section-title">{{ t('guide.photo_title') }}</h2>
+      <h2 class="section-title" tabindex="-1">{{ t('guide.photo_title') }}</h2>
     </div>
     <p class="intro-sub">{{ t('guide.photo_intro') }}</p>
     <div class="photo-examples-card glass-card">

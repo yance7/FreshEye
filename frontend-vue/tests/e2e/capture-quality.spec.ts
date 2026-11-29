@@ -85,7 +85,7 @@ for (const { kind, width, states } of [
   })
 }
 
-test('returns focus to the photo example link after a result dialog waits for it to close', async ({ page }) => {
+test('keeps the guide trigger available after an in-flight prediction finishes', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('fresheye-onboarded', '1')
     localStorage.setItem('fresheye-language', 'en')
@@ -95,7 +95,7 @@ test('returns focus to the photo example link after a result dialog waits for it
   const ready = new Promise<void>((resolve) => { sendResult = resolve })
   await page.route('**/predict_with_gradcam*', async (route) => {
     await ready
-    await route.fulfill({ json: { prediction: { freshness_level: 1, freshness_label: 1, confidence_score: 0.46, all_probabilities: { 0: 0.31, 1: 0.46, 2: 0.23 } } } })
+    await route.fulfill({ json: { prediction: { freshness_level: 1, freshness_label: 1, confidence_score: 0.93, all_probabilities: { 0: 0.03, 1: 0.93, 2: 0.04 } } } })
   })
   await page.goto('/')
   await page.locator('input[type=file]').first().setInputFiles({
@@ -103,14 +103,13 @@ test('returns focus to the photo example link after a result dialog waits for it
   })
   await page.locator('.preview-actions .btn').first().click()
   const trigger = page.getByTestId('image-quality').getByRole('button', { name: /View photo example/ })
+  await expect(trigger).toBeDisabled()
+  sendResult()
+  await expect(page.locator('#result-section')).toBeVisible()
   await trigger.click()
   const photoDialog = page.getByRole('dialog', { name: 'Photo examples' })
   await expect(photoDialog.getByRole('button', { name: 'Close' })).toBeFocused()
-  sendResult()
-  await expect(page.locator('#result-section')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(photoDialog).toBeHidden()
-  await expect(page.getByTestId('low-confidence-retry')).toBeFocused()
-  await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
 })

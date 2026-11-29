@@ -356,7 +356,7 @@ function onPaste(e: ClipboardEvent): void {
 
 function openQualityExample(warning: ImageQualityWarning, event: MouseEvent): void {
   const mode = qualityExampleModes[warning]
-  if (!mode) return
+  if (!mode || analyzing.value) return
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
   photoExampleMode.value = mode
 }
@@ -1328,6 +1328,7 @@ function closeLowConfidenceModal(): void {
               v-if="qualityExampleModes[warning]"
               class="text-link quality-example-link"
               type="button"
+              :disabled="analyzing"
               :aria-label="`${t('home.quality.example')} · ${t(`guide.examples.${qualityExampleModes[warning]}.label`)}`"
               @click="openQualityExample(warning, $event)"
             >{{ t('home.quality.example') }}</button>
