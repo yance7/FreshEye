@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // 关于视图：页头 + 技术架构 + 痛点vs解法 + 方案对比表
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useMotionPreference } from '@/composables/useMotionPreference'
 import { useI18n } from '@/i18n'
 
 const { t, tm } = useI18n()
@@ -12,7 +14,6 @@ interface CompareRow { model: string; params: string; flops: string; mfed: strin
 interface InfoCard { icon: string; title: string; text: string }
 interface Phase { title: string; items: string[] }
 interface EvidenceStat { value: string; label: string; accent?: boolean }
-interface TocItem { id: string; label: string }
 interface WorkflowRow { id: string; node: string; type: string; duty: string }
 interface Reference { citation: string; url: string; note?: string }
 interface CompareDetailRow { model: string; accuracy: string; f1: string; params: string; flops: string; size: string; highlight: boolean }
@@ -24,7 +25,6 @@ const journey = computed<InfoCard[]>(() => tm<InfoCard[]>('about.journey'))
 const socialValue = computed<InfoCard[]>(() => tm<InfoCard[]>('about.social_value'))
 const iteration = computed<Phase[]>(() => tm<Phase[]>('about.iteration'))
 const references = computed<Reference[]>(() => tm<Reference[]>('about.references'))
-const tocItems = computed<TocItem[]>(() => tm<TocItem[]>('about.toc_items'))
 const evidenceStats = computed<EvidenceStat[]>(() => tm<EvidenceStat[]>('about.evidence_stats'))
 const whyEye = computed<InfoCard[]>(() => tm<InfoCard[]>('about.why_eye'))
 const modelCard = computed<InfoCard[]>(() => tm<InfoCard[]>('about.model_card'))
@@ -51,6 +51,95 @@ const v2Technical = computed<InfoCard[]>(() => [
   { icon: '◈', title: t('about.v2_cra_ablation_title'), text: t('about.v2CraFeature3') }
 ])
 const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>('about.v2_compare_rows'))
+
+const route = useRoute()
+const { reduceMotion } = useMotionPreference()
+const aboutContent = ref<HTMLElement | null>(null)
+const tocOpen = ref(false)
+const tocIds = ref<string[]>([])
+const activeSection = ref<string | null>(null)
+let sections: HTMLElement[] = []
+let scrollFrame = 0
+let fragmentFrame = 0
+let focusFragment = ''
+let contentResize: ResizeObserver | undefined
+
+function readActiveSection(): void {
+  scrollFrame = 0
+  const navbarBottom = document.querySelector('.navbar')?.getBoundingClientRect().bottom ?? 0
+  const activationLine = navbarBottom + 24
+  let active: HTMLElement | undefined = sections[0]
+  for (const section of sections) {
+    if (section.getBoundingClientRect().top > activationLine) break
+    active = section
+  }
+  if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 3) {
+    active = sections.at(-1)
+  }
+  activeSection.value = active?.id ?? null
+}
+
+function scheduleReadingUpdate(): void {
+  if (!scrollFrame) scrollFrame = window.requestAnimationFrame(readActiveSection)
+}
+
+function alignFragment(): void {
+  fragmentFrame = 0
+  const hash = window.location.hash
+  const target = sections.find(section => `#${section.id}` === hash)
+  const focus = hash === focusFragment
+  focusFragment = ''
+  if (!target) return
+  // Anchor jumps reveal the destination immediately and use the shared header clearance.
+  target.classList.add('revealed')
+  if (focus) {
+    const title = target.querySelector<HTMLElement>('h2')
+    title?.setAttribute('tabindex', '-1')
+    title?.focus({ preventScroll: true })
+  }
+  target.scrollIntoView({ block: 'start', behavior: focus && !reduceMotion.value ? 'smooth' : 'instant' })
+  activeSection.value = target.id
+}
+
+function scheduleFragment(): void {
+  if (!aboutContent.value) return
+  window.cancelAnimationFrame(fragmentFrame)
+  fragmentFrame = window.requestAnimationFrame(alignFragment)
+}
+
+function followSection(event: MouseEvent): void {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const link = event.currentTarget as HTMLAnchorElement
+  focusFragment = link.hash
+  tocOpen.value = false
+  // The browser owns the fragment and history. Realign after the mobile menu closes.
+  void nextTick(scheduleFragment)
+}
+
+watch(() => route.hash, scheduleFragment)
+
+onMounted(() => {
+  sections = Array.from(aboutContent.value?.querySelectorAll<HTMLElement>(':scope > section[id]') ?? [])
+  tocIds.value = sections.map(section => section.id)
+  window.addEventListener('scroll', scheduleReadingUpdate, { passive: true })
+  window.addEventListener('resize', scheduleReadingUpdate)
+  window.addEventListener('hashchange', scheduleFragment)
+  if ('ResizeObserver' in window && aboutContent.value) {
+    contentResize = new ResizeObserver(scheduleReadingUpdate)
+    contentResize.observe(aboutContent.value)
+  }
+  scheduleReadingUpdate()
+  if (window.location.hash) void nextTick(scheduleFragment)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', scheduleReadingUpdate)
+  window.removeEventListener('resize', scheduleReadingUpdate)
+  window.removeEventListener('hashchange', scheduleFragment)
+  window.cancelAnimationFrame(scrollFrame)
+  window.cancelAnimationFrame(fragmentFrame)
+  contentResize?.disconnect()
+})
 </script>
 
 <template>
@@ -61,14 +150,31 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
     <p class="page-hero-sub">{{ t('about.subtitle') }}</p>
   </header>
 
-  <!-- 页面目录：长页内容在桌面端可快速定位，移动端保持折叠友好 -->
-  <details class="about-toc glass-card reveal">
-    <summary>{{ t('about.toc_title') }}</summary>
-    <nav :aria-label="t('about.toc_title')">
-      <a v-for="item in tocItems" :key="item.id" :href="`#${item.id}`">{{ item.label }}</a>
-    </nav>
-  </details>
+  <div class="about-reading">
+    <aside class="about-toc" :data-open="tocOpen">
+      <h2 class="about-toc-heading">{{ t('about.toc_title') }}</h2>
+      <button
+        class="about-toc-toggle"
+        type="button"
+        :aria-expanded="tocOpen"
+        aria-controls="about-section-nav"
+        @click="tocOpen = !tocOpen"
+      >
+        {{ t('about.toc_title') }}
+        <span aria-hidden="true">{{ tocOpen ? '−' : '+' }}</span>
+      </button>
+      <nav id="about-section-nav" :aria-label="t('about.toc_title')">
+        <ul>
+          <li v-for="id in tocIds" :key="id">
+            <a :href="`#${id}`" :aria-current="activeSection === id ? 'location' : undefined" @click="followSection">
+              {{ t(`about.toc_labels.${id}`) }}
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </aside>
 
+    <article ref="aboutContent" class="about-content">
   <!-- 可验证事实卡 -->
   <section id="evidence-card" class="reveal evidence-card-section">
     <div class="section-head">
@@ -80,7 +186,7 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
           <span class="evidence-card-label">{{ t('about.snapshot_label') }}</span>
           <h3>{{ t('about.evidence_heading') }}</h3>
         </div>
-        <a class="evidence-card-link" href="#model-card">{{ t('about.evidence_link') }} <span aria-hidden="true">→</span></a>
+        <a class="evidence-card-link" href="#model-card" @click="followSection">{{ t('about.evidence_link') }} <span aria-hidden="true">→</span></a>
       </div>
       <div class="evidence-stat-grid" role="list" aria-labelledby="evidence-title">
         <div v-for="stat in evidenceStats" :key="stat.label" class="evidence-stat" :class="{ 'evidence-stat-accent': stat.accent }" role="listitem">
@@ -352,6 +458,8 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
       </li>
     </ol>
   </section>
+    </article>
+  </div>
 </template>
 
 <style scoped>
@@ -363,14 +471,88 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
   max-width: 640px;
 }
 .section-kicker { display: block; margin-bottom: 5px; color: var(--aqua); font-size: 11px; font-weight: 800; letter-spacing: 0.16em; }
-.about-toc { margin: 0 0 var(--space-7); padding: 0; overflow: hidden; }
-.about-toc summary { padding: 14px 18px; color: var(--foam); cursor: pointer; font-size: 14px; font-weight: 700; list-style: none; }
-.about-toc summary::-webkit-details-marker { display: none; }
-.about-toc summary::before { content: '＋'; display: inline-block; width: 20px; color: var(--aqua); }
-.about-toc[open] summary::before { content: '−'; }
-.about-toc nav { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 18px 16px; }
-.about-toc a { color: var(--muted); font-size: 12.5px; text-decoration: none; }
-.about-toc a:hover { color: var(--aqua); }
+/* The reading column keeps wide tables in their existing local scroll regions. */
+.about-reading { display: grid; gap: var(--space-4); }
+.about-content { min-width: 0; }
+.about-toc {
+  align-self: start;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: var(--space-2);
+  min-width: 0;
+}
+.about-toc-heading { display: none; }
+.about-toc-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 44px;
+  width: 100%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  text-align: start;
+}
+.about-toc-toggle span { color: var(--aqua); }
+.about-toc ul { list-style: none; padding: 0; margin: 0; }
+.about-toc a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.about-toc a:hover { color: var(--foam); background: var(--card-hover); }
+.about-toc a[aria-current='location'] {
+  border-inline-start-color: var(--aqua);
+  background: var(--card-hover);
+  color: var(--foam);
+  font-weight: 700;
+}
+.about-toc :is(a, button):focus-visible { outline-offset: -2px; }
+
+@media (max-width: 1099px) {
+  .about-toc[data-open='false'] nav { display: none; }
+  .about-toc[data-open='true'] nav { animation: about-toc-open var(--motion-fast) var(--ease-standard); }
+}
+@keyframes about-toc-open { from { opacity: 0; } to { opacity: 1; } }
+
+@media (min-width: 1100px) {
+  :global(main:has(> .about-reading)) { max-width: 1260px; }
+  .about-reading {
+    grid-template-columns: 216px minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  .about-toc {
+    --about-toc-top: var(--navbar-anchor-offset, calc(var(--navbar-h) + env(safe-area-inset-top, 0px) + var(--navbar-float-gap) + var(--space-3)));
+    position: sticky;
+    top: var(--about-toc-top);
+    max-height: calc(100vh - var(--about-toc-top) - var(--space-4));
+    max-height: calc(100svh - var(--about-toc-top) - var(--space-4));
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .about-toc-heading {
+    display: block;
+    margin: var(--space-2) var(--space-3);
+    color: var(--foam);
+    font-size: 0.875rem;
+  }
+  .about-toc-toggle { display: none; }
+  .about-toc a { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-toc[data-open='true'] nav { animation: none; }
+  .about-toc a { transition: none; }
+}
 .evidence-card-section .section-head { align-items: flex-start; justify-content: flex-start; }
 .evidence-card { border-color: rgba(39, 208, 196, 0.25); background: linear-gradient(145deg, rgba(13, 62, 78, 0.62), rgba(6, 24, 44, 0.9)); }
 .evidence-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }

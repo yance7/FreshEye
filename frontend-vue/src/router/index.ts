@@ -57,7 +57,9 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory('/'),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  scrollBehavior(to, _from, savedPosition) {
+    // About resolves fragments after the async view and mobile directory are laid out.
+    if (to.name === 'about' && to.hash) return false
     if (savedPosition) return savedPosition
     return { top: 0 }
   }
