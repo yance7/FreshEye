@@ -91,7 +91,7 @@ function alignFragment(): void {
   focusFragment = ''
   if (!target) return
   // Anchor jumps reveal the destination immediately and use the shared header clearance.
-  target.classList.add('revealed')
+  target.classList.add('revealed', 'about-fragment-target')
   if (focus) {
     const title = target.querySelector<HTMLElement>('h2')
     title?.setAttribute('tabindex', '-1')
@@ -474,6 +474,7 @@ onBeforeUnmount(() => {
 /* The reading column keeps wide tables in their existing local scroll regions. */
 .about-reading { display: grid; gap: var(--space-4); }
 .about-content { min-width: 0; }
+.about-content > .about-fragment-target { transition: none; }
 .about-toc {
   align-self: start;
   background: var(--card);
