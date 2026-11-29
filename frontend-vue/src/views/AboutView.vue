@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 import { useMotionPreference } from '@/composables/useMotionPreference'
 import { useI18n } from '@/i18n'
 
-const { t, tm } = useI18n()
+const { t, tm, locale } = useI18n()
 
 const pains = computed<string[]>(() => tm<string[]>('about.pains'))
 const solutions = computed<string[]>(() => tm<string[]>('about.solutions'))
@@ -67,7 +67,9 @@ let contentResize: ResizeObserver | undefined
 function readActiveSection(): void {
   scrollFrame = 0
   const navbarBottom = document.querySelector('.navbar')?.getBoundingClientRect().bottom ?? 0
-  const activationLine = navbarBottom + 24
+  const firstSection = sections[0]
+  const anchorOffset = firstSection ? parseFloat(getComputedStyle(firstSection).scrollMarginTop) || 0 : 0
+  const activationLine = Math.max(navbarBottom + 24, anchorOffset + 1)
   let active: HTMLElement | undefined = sections[0]
   for (const section of sections) {
     if (section.getBoundingClientRect().top > activationLine) break
@@ -117,6 +119,18 @@ function followSection(event: MouseEvent): void {
 }
 
 watch(() => route.hash, scheduleFragment)
+
+watch(locale, () => {
+  const section = sections.find(item => item.id === activeSection.value)
+  if (!section || window.location.hash !== `#${section.id}`) return
+  const offset = parseFloat(getComputedStyle(section).scrollMarginTop) || 0
+  if (Math.abs(section.getBoundingClientRect().top - offset) <= 2) {
+    void nextTick(() => {
+      window.cancelAnimationFrame(fragmentFrame)
+      alignFragment()
+    })
+  }
+})
 
 onMounted(() => {
   sections = Array.from(aboutContent.value?.querySelectorAll<HTMLElement>(':scope > section[id]') ?? [])

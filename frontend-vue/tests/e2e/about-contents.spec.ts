@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function expectBelowHeader(page: Page, id: string) {
   await expect.poll(async () => page.evaluate(sectionId => {
-    const heading = document.querySelector(`#${sectionId} h2`)!
-    const header = document.querySelector('.navbar')!
+    const heading = document.querySelector(`#${sectionId} h2`)
+    const header = document.querySelector('.navbar')
+    if (!heading || !header) return false
     const rect = heading.getBoundingClientRect()
     return rect.top >= header.getBoundingClientRect().bottom && rect.top < innerHeight
   }, id)).toBe(true)
