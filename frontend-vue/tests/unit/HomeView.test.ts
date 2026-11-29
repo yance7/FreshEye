@@ -153,6 +153,19 @@ describe('HomeView interaction lifecycle', () => {
     expect(wrapper.find('[data-testid="image-quality"]').text()).toContain('分辨率')
     expect(wrapper.find('.preview-actions .btn:not(.alt)').attributes('disabled')).toBeUndefined()
   })
+
+  it('decodes supported photos when the browser omits the MIME type', async () => {
+    const wrapper = mountHome()
+    const untypedPhoto = new File(['fish-eye'], 'eye.WEBP')
+    await chooseFile(wrapper, untypedPhoto)
+    expect(wrapper.get('#preview-card').text()).toContain('eye.WEBP')
+    expect(createImageBitmap).toHaveBeenCalledWith(untypedPhoto, { imageOrientation: 'from-image' })
+
+    await chooseFile(wrapper, new File(['other'], 'other.txt'))
+    expect(createImageBitmap).toHaveBeenCalledOnce()
+    await chooseFile(wrapper, new File(['other'], 'other.png', { type: 'text/plain' }))
+    expect(createImageBitmap).toHaveBeenCalledOnce()
+  })
   it('prevents starting analysis of the old image while a replacement is processing', async () => {
     const wrapper = mountHome()
     await chooseFile(wrapper, testFile('first.jpg'))

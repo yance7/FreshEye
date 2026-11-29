@@ -211,7 +211,8 @@ function validateFile(file: File): boolean {
     toast.error(t('home.errors.format'))
     return false
   }
-  if (!ACCEPT_TYPES.includes(type)) {
+  const hasSupportedExtension = !type && /\.(?:jpe?g|png|webp)$/i.test(file.name)
+  if (!ACCEPT_TYPES.includes(type) && !hasSupportedExtension) {
     toast.error(t(/\.hei[cf]$/i.test(file.name) || type.includes('hei') ? 'home.errors.heic' : 'home.errors.format'))
     return false
   }

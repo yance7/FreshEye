@@ -14,7 +14,8 @@ const flows = [
 for (const flow of flows) {
   test(`completes photo analysis, inference details and export at ${flow.viewport.width}px in ${flow.language}`, async ({ browser, baseURL }, testInfo) => {
     const context = await browser.newContext({
-      baseURL, viewport: flow.viewport, deviceScaleFactor: flow.dpr, hasTouch: flow.touch, reducedMotion: 'reduce'
+      baseURL, viewport: flow.viewport, deviceScaleFactor: flow.dpr, hasTouch: flow.touch,
+      reducedMotion: 'reduce', serviceWorkers: 'block'
     })
     try {
       await context.addInitScript(language => {
