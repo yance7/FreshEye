@@ -127,10 +127,20 @@ const en = {
       filter_low: 'Not Fresh',
       filter_fav: 'Favorites',
       clear: 'Clear All',
+      clear_title: 'Clear history?',
+      clear_description: 'This removes all {{count}} records from this browser, including favorites.',
+      clear_description_one: 'This removes the only record from this browser, even if it is a favorite.',
+      clear_changed: 'History changed. Review the total and confirm again.',
+      cleared: 'History cleared.',
+      cancel: 'Cancel',
       delete_record: 'Delete this result',
       deleted: 'Result removed from history.',
+      undo: 'Undo',
+      undo_full: 'History already has 50 records. The deleted result could not be restored.',
       empty: 'No history',
-      storage_failed: 'Could not save this history change to browser storage. Unsaved changes may be lost or older records may return after reload. Check available storage and try again.'
+      storage_failed: 'Could not save this history change. Check available browser storage and try again.',
+      legacy_cleanup_failed: 'Current history was saved. Some older storage entries could not be removed.',
+      result_not_saved: 'This result was not saved to history.'
     },
     provenance: {
       unknown: 'Unknown',

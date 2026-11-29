@@ -127,10 +127,20 @@ const zh = {
       filter_low: '不新鲜',
       filter_fav: '收藏',
       clear: '清空全部',
+      clear_title: '清空历史记录？',
+      clear_description: '将删除此浏览器里的全部 {{count}} 条记录，包括收藏项。',
+      clear_description_one: '将删除此浏览器里唯一的 1 条记录，即使它已收藏。',
+      clear_changed: '历史记录已变化，请核对总数后再次确认。',
+      cleared: '历史记录已清空。',
+      cancel: '取消',
       delete_record: '删除此条记录',
       deleted: '已删除此条历史记录。',
+      undo: '撤销',
+      undo_full: '历史已有 50 条，无法恢复已删除的结果。',
       empty: '暂无历史记录',
-      storage_failed: '无法将历史更改保存到浏览器存储；重载后未保存的更改可能丢失或旧记录重新出现。请检查可用空间后重试。'
+      storage_failed: '无法保存历史更改。请检查浏览器可用存储后重试。',
+      legacy_cleanup_failed: '当前历史已保存，部分旧版存储记录未能清理。',
+      result_not_saved: '本次结果未存入历史。'
     },
     provenance: {
       unknown: '未知',

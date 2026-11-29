@@ -8,6 +8,13 @@ import { normalizePrediction } from '@/utils/prediction'
 /** 全局共享的历史记录列表 */
 const history = ref<HistoryRecord[]>([])
 const storageError = ref(false)
+const legacyCleanupFailed = ref(false)
+
+export interface DeletedHistoryRecord {
+  record: HistoryRecord
+  previousId?: string
+  nextId?: string
+}
 
 /** 从 localStorage 读取历史记录 */
 function loadHistory(): { records: unknown[]; legacy: boolean } {
@@ -56,13 +63,19 @@ function saveHistory(list: HistoryRecord[]): boolean {
 }
 
 function removeLegacyCopies(): boolean {
-  try {
-    for (const key of [...LEGACY_HISTORY_KEYS, FAVORITES_KEY, ...LEGACY_FAVORITES_KEYS]) localStorage.removeItem(key)
-    return true
-  } catch {
-    storageError.value = true
-    return false
+  let removed = true
+  for (const key of [...LEGACY_HISTORY_KEYS, FAVORITES_KEY, ...LEGACY_FAVORITES_KEYS]) {
+    try { localStorage.removeItem(key) }
+    catch { removed = false }
   }
+  legacyCleanupFailed.value = !removed
+  return removed
+}
+
+function commitHistory(list: HistoryRecord[]): boolean {
+  if (!saveHistory(list)) return false
+  history.value = list
+  return true
 }
 
 /** 兼容旧版 HTML 前端写入的历史记录字段，避免迁移后历史记录“消失”。 */
@@ -145,6 +158,7 @@ function compressThumbnail(dataUrl: string, maxSize = 160): Promise<string> {
 /** 初始化：从 localStorage 载入到响应式列表 */
 function initHistory(): void {
   storageError.value = false
+  legacyCleanupFailed.value = false
   const { records, legacy } = loadHistory()
   const favoriteIds = loadFavoriteIds()
   history.value = records
@@ -186,45 +200,59 @@ async function addHistoryRecord(
     comparisonFrame,
     provenance
   }
-  history.value.unshift(record)
-  if (history.value.length > MAX_HISTORY) {
-    history.value = history.value.slice(0, MAX_HISTORY)
-  }
-  saveHistory(history.value)
-  return record
+  return commitHistory([record, ...history.value].slice(0, MAX_HISTORY)) ? record : null
 }
 
 /** 删除指定历史记录 */
-function deleteHistory(id: string): boolean {
-  history.value = history.value.filter((r) => r.id !== id)
-  return saveHistory(history.value)
+function deleteHistory(id: string): DeletedHistoryRecord | null {
+  const current = history.value
+  const index = current.findIndex((record) => record.id === id)
+  if (index === -1) return null
+  const deletion = {
+    record: current[index],
+    previousId: current[index - 1]?.id,
+    nextId: current[index + 1]?.id
+  }
+  return commitHistory(current.filter((record) => record.id !== id)) ? deletion : null
+}
+
+function restoreHistoryRecord(deletion: DeletedHistoryRecord): 'restored' | 'already-present' | 'full' | 'failed' {
+  const current = history.value
+  if (current.some((record) => record.id === deletion.record.id)) return 'already-present'
+  if (current.length >= MAX_HISTORY) return 'full'
+
+  const next = current.findIndex((record) => record.id === deletion.nextId)
+  const previous = current.findIndex((record) => record.id === deletion.previousId)
+  const index = next >= 0 ? next : previous >= 0 ? previous + 1 : current.length
+  const candidate = [...current]
+  candidate.splice(index, 0, deletion.record)
+  return commitHistory(candidate) ? 'restored' : 'failed'
 }
 
 /** 清空全部历史记录 */
-function clearAllHistory(): boolean {
-  history.value = []
-  if (!saveHistory(history.value)) return false
-  return removeLegacyCopies()
+function clearAllHistory(): 'cleared' | 'legacy-cleanup-failed' | 'failed' {
+  if (!commitHistory([])) return 'failed'
+  return removeLegacyCopies() ? 'cleared' : 'legacy-cleanup-failed'
 }
 
 /** 切换收藏状态 */
 function toggleFavorite(id: string): boolean {
-  const target = history.value.find((r) => r.id === id)
-  if (target) {
-    target.favorite = !target.favorite
-    return saveHistory(history.value)
-  }
-  return false
+  const target = history.value.find((record) => record.id === id)
+  if (!target) return false
+  return commitHistory(history.value.map((record) => record === target
+    ? { ...record, favorite: !record.favorite }
+    : record))
 }
 
 export function useHistory() {
   return {
     history,
     storageError,
+    legacyCleanupFailed,
     initHistory,
-    saveHistory,
     addHistoryRecord,
     deleteHistory,
+    restoreHistoryRecord,
     clearAllHistory,
     toggleFavorite
   }

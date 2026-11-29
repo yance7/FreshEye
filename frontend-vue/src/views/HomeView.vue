@@ -5,9 +5,9 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { useI18n } from '@/i18n'
 import { useToast } from '@/composables/useToast'
-import { useHistory } from '@/composables/useHistory'
+import { useHistory, type DeletedHistoryRecord } from '@/composables/useHistory'
 import { useApi, ApiError, type ServiceReadiness } from '@/composables/useApi'
-import { GUIDE_KEY, LEGACY_GUIDE_KEY, LEGACY_MODEL_KEY, MODEL_KEY } from '@/config'
+import { GUIDE_KEY, HISTORY_KEY, LEGACY_GUIDE_KEY, LEGACY_MODEL_KEY, MAX_HISTORY, MODEL_KEY } from '@/config'
 import type { PredictionResult, FreshnessLabel, HistoryRecord, RequestProvenance } from '@/types'
 import { blobToDataUrl, MAX_IMAGE_FILE_BYTES, prepareImageAssets, type ImageQualityWarning } from '@/utils/imageAssets'
 import { confidenceLevel } from '@/utils/prediction'
@@ -23,7 +23,8 @@ const CameraCaptureDialog = defineAsyncComponent(() => import('@/components/Came
 const { t, tm, locale } = useI18n()
 const baseUrl = import.meta.env.BASE_URL
 const { toast } = useToast()
-const { history, storageError, initHistory, addHistoryRecord, deleteHistory, clearAllHistory, toggleFavorite } = useHistory()
+const { history, storageError, legacyCleanupFailed, initHistory, addHistoryRecord, deleteHistory,
+  restoreHistoryRecord, clearAllHistory, toggleFavorite } = useHistory()
 const { checkModelReadiness, callPredictApi } = useApi()
 const { canHover, coarsePointer, allowDecorativeMotion } = useMotionPreference()
 const shouldTrackMouse = computed(() => canHover.value && !coarsePointer.value && allowDecorativeMotion.value)
@@ -79,6 +80,7 @@ const comparisonKey = ref('')
 const lastDuration = ref<number>()
 const lastProvenance = ref<RequestProvenance | undefined>()
 const lastImageOrigin = ref<'current' | 'history'>('current')
+const resultHistoryUnsaved = ref(false)
 const serviceReadiness = ref<ServiceReadiness | null>(null)
 const apiHealthy = computed(() => serviceReadiness.value?.online ?? null)
 const readinessBusy = ref(false)
@@ -105,6 +107,16 @@ const activeTab = ref<ResultTab>('overview')
 // ============ 历史记录 ============
 const searchQuery = ref('')
 const historySearch = ref<HTMLInputElement | null>(null)
+const historyHeading = ref<HTMLElement | null>(null)
+const historyClearCancel = ref<HTMLButtonElement | null>(null)
+const historyUndo = ref<HTMLButtonElement | null>(null)
+const clearingIds = ref<string[] | null>(null)
+const clearScopeChanged = ref(false)
+const pendingDeletion = ref<DeletedHistoryRecord | null>(null)
+const UNDO_WINDOW_MS = 8_000
+let undoTimer: number | null = null
+let undoStartedAt = 0
+let undoRemaining = UNDO_WINDOW_MS
 let historySearchFrame = 0
 const filterType = ref<'all' | 'high' | 'mid' | 'low' | 'fav'>('all')
 const historyRefreshKey = ref(0)
@@ -420,6 +432,7 @@ async function analyze(): Promise<void> {
     })
     if (request !== analysisGeneration || controller.signal.aborted || sourceFile !== selectedFile.value || sourceUploadFile !== uploadFile.value) return
     const duration = Math.round(performance.now() - start)
+    resultHistoryUnsaved.value = false
     lastResult.value = prediction
     lastHeatmap.value = heatmap_image
     lastOriginalImage.value = sourcePreviewUrl
@@ -433,12 +446,13 @@ async function analyze(): Promise<void> {
     activeTab.value = 'overview'
     const lvl = confidenceLevel(prediction.confidence_score)
     if (lvl === 'low') showLowConfidenceModal.value = true
-    await addHistoryRecord(sourceThumbnailDataUrl, duration, prediction, heatmap_image,
+    const saved = await addHistoryRecord(sourceThumbnailDataUrl, duration, prediction, heatmap_image,
       () => request === analysisGeneration && !controller.signal.aborted && sourceFile === selectedFile.value,
       provenance, 'full-frame')
     if (request !== analysisGeneration || controller.signal.aborted || sourceFile !== selectedFile.value) return
-    toast[storageError.value ? 'error' : 'success'](storageError.value
-      ? t('home.history.storage_failed')
+    resultHistoryUnsaved.value = !saved
+    toast[!saved ? 'error' : 'success'](!saved
+      ? t('home.history.result_not_saved')
       : lvl === 'low'
         ? t('home.confidence_warn.low')
         : lvl === 'mid' ? t('home.confidence_warn.mid') : t('home.confidence_warn.high'))
@@ -493,6 +507,7 @@ function loadHistoryRecord(rec: HistoryRecord): void {
     thumbnailDataUrl.value = ''
     imageDimensions.value = null
     qualityWarnings.value = []
+    resultHistoryUnsaved.value = false
     lastResult.value = rec.prediction
     lastHeatmap.value = rec.heatmap || ''
     lastOriginalImage.value = rec.data
@@ -513,15 +528,84 @@ function loadHistoryRecord(rec: HistoryRecord): void {
   }
 }
 
-function onDeleteHistory(id: string): void {
-  if (deleteHistory(id)) toast.info(t('home.history.deleted'))
-  else toast.error(t('home.history.storage_failed'))
+function dismissUndo(): void {
+  if (undoTimer !== null) window.clearTimeout(undoTimer)
+  undoTimer = null
+  pendingDeletion.value = null
 }
 
-function onClearAll(): void {
-  if (history.value.length === 0) return
-  if (clearAllHistory()) toast.info(t('home.history.clear'))
-  else toast.error(t('home.history.storage_failed'))
+function pauseUndo(): void {
+  if (undoTimer === null) return
+  window.clearTimeout(undoTimer)
+  undoTimer = null
+  undoRemaining = Math.max(0, undoRemaining - (performance.now() - undoStartedAt))
+}
+
+function resumeUndo(): void {
+  if (!pendingDeletion.value || undoTimer !== null) return
+  undoStartedAt = performance.now()
+  undoTimer = window.setTimeout(dismissUndo, undoRemaining)
+}
+
+function onDeleteHistory(id: string, event: MouseEvent): void {
+  const deletion = deleteHistory(id)
+  if (!deletion) {
+    toast.error(t('home.history.storage_failed'))
+    return
+  }
+  dismissUndo()
+  pendingDeletion.value = deletion
+  undoRemaining = UNDO_WINDOW_MS
+  resumeUndo()
+  if (event.detail === 0) void nextTick(() => historyUndo.value?.focus())
+}
+
+function undoHistoryDeletion(): void {
+  if (!pendingDeletion.value) return
+  const result = restoreHistoryRecord(pendingDeletion.value)
+  if (result === 'failed' || result === 'full') {
+    toast.error(t(result === 'full' ? 'home.history.undo_full' : 'home.history.storage_failed'))
+    return
+  }
+  dismissUndo()
+  void nextTick(() => historyHeading.value?.focus({ preventScroll: true }))
+}
+
+function requestClearHistory(event: MouseEvent): void {
+  if (!history.value.length) return
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+  clearingIds.value = history.value.map((record) => record.id)
+  clearScopeChanged.value = false
+}
+
+function cancelClearHistory(): void {
+  clearingIds.value = null
+}
+
+function confirmClearHistory(): void {
+  const ids = clearingIds.value
+  if (!ids?.length) return
+  const current = history.value.map((record) => record.id)
+  if (current.length !== ids.length || current.some((id, index) => id !== ids[index])) {
+    clearingIds.value = current
+    clearScopeChanged.value = true
+    void nextTick(() => historyClearCancel.value?.focus())
+    return
+  }
+  if (clearAllHistory() === 'failed') {
+    toast.error(t('home.history.storage_failed'))
+    return
+  }
+  cancelClearHistory()
+  dismissUndo()
+  toast.info(t('home.history.cleared'))
+  void nextTick(() => historyHeading.value?.focus())
+}
+
+function onHistoryStorage(event: StorageEvent): void {
+  if (event.storageArea !== localStorage || (event.key !== HISTORY_KEY && event.key !== null)) return
+  initHistory()
+  if (!history.value.length) dismissUndo()
 }
 
 function onToggleFavorite(id: string): void {
@@ -877,6 +961,7 @@ onMounted(() => {
   const resizeTarget = window.visualViewport ?? window
   resizeTarget.addEventListener('resize', keepHistorySearchVisible, { passive: true })
   initHistory()
+  window.addEventListener('storage', onHistoryStorage)
   // 静默 API 健康检查（预热 HF Spaces）
   void refreshReadiness()
   // 鼠标追踪
@@ -906,6 +991,8 @@ onBeforeUnmount(() => {
   syncMouseTracking(false)
   stopIdleDrift()
   window.removeEventListener('paste', onPaste)
+  window.removeEventListener('storage', onHistoryStorage)
+  dismissUndo()
   if (historyTimer) window.clearInterval(historyTimer)
   setComparisonImage(null)
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
@@ -964,6 +1051,26 @@ function closeLowConfidenceModal(): void {
       <div class="confidence-modal-actions">
         <button data-testid="low-confidence-retry" class="btn" type="button" @click="retryLowConfidence">{{ t('home.low_conf_modal.retry') }}</button>
         <button data-testid="low-confidence-view" class="btn alt" type="button" :aria-label="t('home.low_conf_modal.close')" @click="closeLowConfidenceModal">{{ t('home.low_conf_modal.view_anyway') }}</button>
+      </div>
+    </div>
+  </AccessibleDialog>
+
+  <AccessibleDialog
+    :open="clearingIds !== null"
+    title-id="history-clear-title"
+    description-id="history-clear-description"
+    panel-class="guide-dialog-panel"
+    @close="cancelClearHistory"
+  >
+    <div class="guide-modal">
+      <h3 id="history-clear-title" class="guide-title">{{ t('home.history.clear_title') }}</h3>
+      <p id="history-clear-description" class="guide-text">
+        {{ formatMessage(clearingIds?.length === 1 ? 'home.history.clear_description_one' : 'home.history.clear_description', { count: clearingIds?.length ?? 0 }) }}
+      </p>
+      <p v-if="clearScopeChanged" class="guide-text" role="status">{{ t('home.history.clear_changed') }}</p>
+      <div class="confidence-modal-actions">
+        <button ref="historyClearCancel" class="btn" type="button" @click="cancelClearHistory">{{ t('home.history.cancel') }}</button>
+        <button class="btn alt" type="button" :disabled="!clearingIds?.length" @click="confirmClearHistory">{{ t('home.history.clear') }}</button>
       </div>
     </div>
   </AccessibleDialog>
@@ -1196,6 +1303,8 @@ function closeLowConfidenceModal(): void {
       </div>
     </div>
 
+    <p v-if="resultHistoryUnsaved" class="storage-warning" role="status">{{ t('home.history.result_not_saved') }}</p>
+
     <!-- 置信度横幅 -->
     <div v-if="confBannerType === 'mid' && showMidWarning" class="conf-banner mid">
       <span>{{ formatMessage('home.result.warning_mid', { confidence: Math.round((lastResult.confidence_score ?? 0) * 100) }) }}</span>
@@ -1298,8 +1407,8 @@ function closeLowConfidenceModal(): void {
   <!-- ============ 历史记录 ============ -->
   <section class="reveal">
     <div class="section-head">
-      <h2 class="section-title">{{ t('home.history.title') }} ({{ history.length }}/50)</h2>
-      <button v-if="history.length" class="btn alt small" type="button" @click="onClearAll">{{ t('home.history.clear') }}</button>
+      <h2 ref="historyHeading" class="section-title" tabindex="-1">{{ t('home.history.title') }} ({{ history.length }}/{{ MAX_HISTORY }})</h2>
+      <button v-if="history.length" class="btn alt small" type="button" @click="requestClearHistory">{{ t('home.history.clear') }}</button>
     </div>
     <div class="history-controls">
       <input
@@ -1323,6 +1432,13 @@ function closeLowConfidenceModal(): void {
       </div>
     </div>
     <p v-if="storageError" class="storage-warning" role="alert">{{ t('home.history.storage_failed') }}</p>
+    <p v-if="legacyCleanupFailed" class="storage-warning" role="status">{{ t('home.history.legacy_cleanup_failed') }}</p>
+    <div v-if="pendingDeletion" class="history-undo">
+      <span role="status">{{ t('home.history.deleted') }}</span>
+      <button ref="historyUndo" class="btn alt small" type="button" @focus="pauseUndo" @blur="resumeUndo" @click="undoHistoryDeletion">
+        {{ t('home.history.undo') }}
+      </button>
+    </div>
     <div v-if="filteredHistory.length === 0" class="glass-card empty-state">
       {{ t('home.history.empty') }}
     </div>
@@ -1354,7 +1470,7 @@ function closeLowConfidenceModal(): void {
             class="icon-btn del"
             type="button"
             :aria-label="t('home.history.delete_record')"
-            @click="onDeleteHistory(rec.id)"
+            @click="onDeleteHistory(rec.id, $event)"
           >✕</button>
         </div>
       </li>
@@ -1813,6 +1929,12 @@ function closeLowConfidenceModal(): void {
 .history-time { font-size: 11.5px; color: var(--muted); }
 .history-thumb-empty { display: inline-grid; place-items: center; color: var(--muted); background: var(--card-hover); }
 .storage-warning { margin: 0 0 var(--space-4); padding: 12px 14px; border: 1px solid rgba(226, 112, 89, .55); border-radius: var(--radius-md); color: var(--foam); background: rgba(133, 43, 39, .22); font-size: 13px; line-height: 1.6; }
+.history-undo {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); margin-bottom: var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--foam);
+}
+.history-undo button { min-height: 44px; }
 .history-actions { display: flex; gap: 4px; flex-shrink: 0; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center;
