@@ -135,7 +135,11 @@ test('Vue build is self-contained and is the production frontend contract', () =
   const config = file('vite.config.ts');
   assert.match(config, /frontend-dist/);
   assert.doesNotMatch(config, /legacyAssetsRoot/);
-  assert.equal(existsSync(join(repo, 'frontend-vue', 'public', 'assets', 'icon-192.png')), true);
+  const manifest = JSON.parse(file('public/manifest.json'));
+  for (const icon of manifest.icons) {
+    assert.match(icon.src, /^\.\/assets\//);
+    assert.equal(existsSync(join(root, 'public', icon.src)), true, `missing manifest icon: ${icon.src}`);
+  }
   assert.equal(existsSync(join(repo, 'frontend-vue', 'public', 'assets', 'samples', 'fresh.webp')), true);
   assert.equal(existsSync(join(repo, 'frontend')), false);
   const workflow = readFileSync(join(repo, '.github', 'workflows', 'deploy.yml'), 'utf8');

@@ -3,6 +3,7 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from '@/i18n'
+import AppBrandIcon from './AppBrandIcon.vue'
 
 const { t, locale, toggleLocale } = useI18n()
 const route = useRoute()
@@ -103,49 +104,51 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="navbar" :class="{ 'is-scrolled': isScrolled }" role="banner">
-    <router-link to="/" class="brand" :aria-label="t('nav.brand_aria')">
-      <span class="brand-logo" aria-hidden="true"><span class="brand-eye"></span></span>
-      <span class="brand-text">
-        <span class="brand-title">FreshEye</span>
-        <span class="brand-sub">{{ t('nav.brand_subtitle') }}</span>
-      </span>
-    </router-link>
+    <div class="navbar-inner">
+      <router-link to="/" class="brand" :aria-label="t('nav.brand_aria')">
+        <AppBrandIcon />
+        <span class="brand-text">
+          <span class="brand-title">FreshEye</span>
+          <span class="brand-sub">{{ t('nav.brand_subtitle') }}</span>
+        </span>
+      </router-link>
 
-    <nav class="nav-links" :aria-label="t('nav.aria')">
-      <router-link to="/" exact-active-class="is-current">{{ t('nav.home') }}</router-link>
-      <router-link to="/guide.html" exact-active-class="is-current">{{ t('nav.guide') }}</router-link>
-      <router-link to="/fish.html" exact-active-class="is-current">{{ t('nav.fish') }}</router-link>
-      <router-link to="/about.html" exact-active-class="is-current">{{ t('nav.about') }}</router-link>
-      <a href="https://github.com/yance7/FreshEye" target="_blank" rel="noopener noreferrer">{{ t('nav.source') }}</a>
-    </nav>
+      <nav class="nav-links" :aria-label="t('nav.aria')">
+        <router-link to="/" exact-active-class="is-current">{{ t('nav.home') }}</router-link>
+        <router-link to="/guide.html" exact-active-class="is-current">{{ t('nav.guide') }}</router-link>
+        <router-link to="/fish.html" exact-active-class="is-current">{{ t('nav.fish') }}</router-link>
+        <router-link to="/about.html" exact-active-class="is-current">{{ t('nav.about') }}</router-link>
+        <a href="https://github.com/yance7/FreshEye" target="_blank" rel="noopener noreferrer">{{ t('nav.source') }}</a>
+      </nav>
 
-    <div class="nav-tools">
-      <button
-        class="lang-switch"
-        type="button"
-        :aria-label="locale === 'zh' ? t('nav.switch_to_en') : t('nav.switch_to_zh')"
-        :aria-pressed="locale === 'en'"
-        :title="locale === 'zh' ? t('nav.switch_to_en') : t('nav.switch_to_zh')"
-        @click="toggleLocale"
-      >
-        <span class="lang-option" :class="{ active: locale === 'zh' }">中</span>
-        <span class="lang-divider" aria-hidden="true">/</span>
-        <span class="lang-option" :class="{ active: locale === 'en' }">EN</span>
-      </button>
-      <button
-      ref="toggleBtn"
-      class="nav-toggle"
-      :class="{ 'is-open': menuOpen }"
-      type="button"
-      :aria-label="menuOpen ? t('nav.menu_close') : t('nav.menu_open')"
-      :aria-expanded="menuOpen"
-      aria-controls="navOverlay"
-      @click="toggleMenu(!menuOpen)"
-    >
-      <span class="nav-toggle-bar"></span>
-      <span class="nav-toggle-bar"></span>
-      <span class="nav-toggle-bar"></span>
-      </button>
+      <div class="nav-tools">
+        <button
+          class="lang-switch"
+          type="button"
+          :aria-label="locale === 'zh' ? t('nav.switch_to_en') : t('nav.switch_to_zh')"
+          :aria-pressed="locale === 'en'"
+          :title="locale === 'zh' ? t('nav.switch_to_en') : t('nav.switch_to_zh')"
+          @click="toggleLocale"
+        >
+          <span class="lang-option" :class="{ active: locale === 'zh' }">中</span>
+          <span class="lang-divider" aria-hidden="true">/</span>
+          <span class="lang-option" :class="{ active: locale === 'en' }">EN</span>
+        </button>
+        <button
+          ref="toggleBtn"
+          class="nav-toggle"
+          :class="{ 'is-open': menuOpen }"
+          type="button"
+          :aria-label="menuOpen ? t('nav.menu_close') : t('nav.menu_open')"
+          :aria-expanded="menuOpen"
+          aria-controls="navOverlay"
+          @click="toggleMenu(!menuOpen)"
+        >
+          <span class="nav-toggle-bar"></span>
+          <span class="nav-toggle-bar"></span>
+          <span class="nav-toggle-bar"></span>
+        </button>
+      </div>
     </div>
   </header>
 

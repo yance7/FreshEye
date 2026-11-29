@@ -8,14 +8,15 @@ test('serves a static HTTP 404 with a root home link at nested unknown paths', a
   await expect(page.locator('#app')).toHaveCount(0)
   await expect(page.locator('script')).toHaveCount(0)
 
+  const home = new URL('/', page.url()).href
   await page.locator('a[href="/"]').click()
-  await expect(page).toHaveURL(/127\.0\.0\.1:4175\/$/)
+  await expect(page).toHaveURL(home)
   await expect(page.locator('#hero-title')).toBeVisible()
 })
 
-test('versions the production cache, keeps uncached pages honest offline, and isolates inference', async ({ page, context }) => {
+test('versions the production cache, keeps uncached pages honest offline, and isolates inference', async ({ page, context, baseURL }) => {
   await page.goto('/seed-old-cache')
-  await context.addCookies([{ name: 'fresheye-previous-worker', value: '1', url: 'http://127.0.0.1:4175/' }])
+  await context.addCookies([{ name: 'fresheye-previous-worker', value: '1', url: baseURL }])
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/sw.js', { scope: '/' })
   })
@@ -23,11 +24,13 @@ test('versions the production cache, keeps uncached pages honest offline, and is
   const previousWorkerState = await page.evaluate(async () => {
     return {
       controller: navigator.serviceWorker.controller?.scriptURL || '',
-      privateImagePresent: Boolean(await caches.match(`${location.origin}/private-user-image.jpg`))
+      privateImagePresent: Boolean(await caches.match(`${location.origin}/private-user-image.jpg`)),
+      oldIconPresent: Boolean(await caches.match(`${location.origin}/favicon.svg`))
     }
   })
   expect(previousWorkerState.controller).toContain('/sw.js')
   expect(previousWorkerState.privateImagePresent).toBe(true)
+  expect(previousWorkerState.oldIconPresent).toBe(true)
 
   await context.clearCookies()
   await page.evaluate(async () => {
@@ -54,8 +57,15 @@ test('versions the production cache, keeps uncached pages honest offline, and is
     const registration = await navigator.serviceWorker.getRegistration()
     const activeName = names.find((name) => /^fresheye-vue-[a-f0-9]{16}$/.test(name)) || ''
     const cache = await caches.open(activeName)
-    const pagePaths = ['/', '/index.html', '/guide.html', '/fish.html', '/about.html', '/404.html']
+    const pagePaths = ['/', '/index.html', '/guide.html', '/fish.html', '/about.html', '/404.html', '/sample-report.html']
     const pageAvailability = await Promise.all(pagePaths.map(async (path) => Boolean(await cache.match(`${location.origin}${path}`))))
+    const manifest = await (await cache.match(`${location.origin}/manifest.json`))?.json()
+    const iconPaths = [
+      './assets/fresheye-icon-32.png', './assets/fresheye-icon-38.png', './assets/fresheye-icon-76.png',
+      './assets/fresheye-icon-180.png', ...manifest.icons.map((icon: { src: string }) => icon.src)
+    ]
+    const iconTypes = await Promise.all(iconPaths.map(async (path) =>
+      (await cache.match(new URL(path, `${location.origin}/`)))?.headers.get('content-type')))
     const keys = await cache.keys()
     return {
       names,
@@ -63,13 +73,17 @@ test('versions the production cache, keeps uncached pages honest offline, and is
       controller: navigator.serviceWorker.controller?.scriptURL,
       activeWorker: registration?.active?.scriptURL,
       pageAvailability,
+      iconTypes,
+      oldIconPresent: Boolean(await caches.match(`${location.origin}/favicon.svg`)),
       assetCount: keys.filter((request) => /\.(?:css|js|png|svg|webp)(?:\?|$)/i.test(request.url)).length
     }
   })
   expect(cacheState.activeName).toMatch(/^fresheye-vue-[a-f0-9]{16}$/)
   expect(cacheState.activeName).not.toBe('fresheye-vue-v3')
   expect(cacheState.names).not.toContain('fresheye-vue-v3')
-  expect(cacheState.pageAvailability).toEqual([true, true, true, true, true, true])
+  expect(cacheState.pageAvailability).toEqual(Array(7).fill(true))
+  expect(cacheState.iconTypes).toEqual(Array(8).fill('image/png'))
+  expect(cacheState.oldIconPresent).toBe(false)
   expect(cacheState.assetCount).toBeGreaterThan(5)
 
   const apiAndBlobCache = await page.evaluate(async () => {
@@ -96,7 +110,7 @@ test('versions the production cache, keeps uncached pages honest offline, and is
   })
   expect(missingWasCached).toBe(false)
 
-  await context.addCookies([{ name: 'fresheye-offline-test', value: '1', url: 'http://127.0.0.1:4175/' }])
+  await context.addCookies([{ name: 'fresheye-offline-test', value: '1', url: baseURL }])
   await context.setOffline(true)
   expect(await page.evaluate(() => navigator.onLine)).toBe(false)
   const cachedHome = await page.goto('/')
@@ -104,6 +118,8 @@ test('versions the production cache, keeps uncached pages honest offline, and is
   await expect(page.locator('#hero-title')).toBeVisible()
   const offlineReload = await page.reload()
   expect(offlineReload?.status()).toBe(200)
+  const offlineBrand = page.locator('.navbar .brand img')
+  await expect.poll(() => offlineBrand.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(38)
   const cachedGuide = await page.goto('/guide.html')
   expect(cachedGuide?.status()).toBe(200)
   await expect(page.locator('h1').first()).toBeVisible()

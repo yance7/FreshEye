@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.clear())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/health*', route => route.fulfill({ status: 200, json: { status: 'ok' } }))
 })
 
@@ -22,12 +23,29 @@ test('desktop header separates the brand, navigation and language control in bot
       await expect(links.locator('a[href="https://github.com/yance7/FreshEye"]')).toHaveAttribute('target', '_blank')
       const box = await page.evaluate(() => {
         const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON()
-        return { brand: rect('.navbar .brand'), links: rect('.navbar .nav-links'), tools: rect('.navbar .nav-tools'), nav: rect('.navbar') }
+        return {
+          brand: rect('.navbar .brand'), links: rect('.navbar .nav-links'), tools: rect('.navbar .nav-tools'),
+          nav: rect('.navbar'), viewport: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth
+        }
       })
+      const minimumGutter = width === 1920 ? 220 : width === 1440 ? 40 : 20
+      expect(box.nav.left).toBe(0)
+      expect(box.nav.right).toBe(box.viewport)
+      expect(box.documentWidth).toBe(box.viewport)
+      expect(box.brand.left).toBeGreaterThanOrEqual(minimumGutter)
+      expect(box.viewport - box.tools.right).toBeGreaterThanOrEqual(minimumGutter)
+      expect(Math.abs(box.brand.left - (box.viewport - box.tools.right))).toBeLessThanOrEqual(1)
       expect(box.brand.right).toBeLessThanOrEqual(box.links.left)
       expect(box.links.right).toBeLessThanOrEqual(box.tools.left)
       expect((box.links.left + box.links.right) / 2 / box.nav.width).toBeGreaterThan(0.40)
       expect((box.links.left + box.links.right) / 2 / box.nav.width).toBeLessThan(0.50)
+
+      await links.locator('a[href="/about.html"]').click()
+      await expect(links.locator('a[aria-current="page"]')).toHaveAttribute('href', '/about.html')
+      expect((await brand.boundingBox())!.x).toBeCloseTo(box.brand.left, 0)
+      expect((await tools.boundingBox())!.x).toBeCloseTo(box.tools.left, 0)
+      await links.locator('a[href="/guide.html"]').click()
       if (language === 'zh-CN') await tools.locator('.lang-switch').click()
     }
     await page.locator('.nav-tools .lang-switch').click()
@@ -35,7 +53,7 @@ test('desktop header separates the brand, navigation and language control in bot
 })
 
 test('mobile language and menu remain accessible, with a trapped menu and restored focus', async ({ page }) => {
-  for (const width of [320, 390, 430]) {
+  for (const width of [320, 375, 390, 430, 768]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/guide.html')
     const toggle = page.locator('.nav-toggle')
@@ -43,8 +61,29 @@ test('mobile language and menu remain accessible, with a trapped menu and restor
     await expect(language).toBeVisible()
     await expect(toggle).toBeVisible()
     await expect(page.locator('.nav-links')).toBeHidden()
-    await language.click()
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    for (const locale of ['zh-CN', 'en']) {
+      await expect(page.locator('html')).toHaveAttribute('lang', locale)
+      for (const scrollY of [0, 100]) {
+        await page.evaluate((top) => window.scrollTo(0, top), scrollY)
+        const header = page.locator('.navbar')
+        if (scrollY) await expect(header).toHaveClass(/is-scrolled/)
+        else await expect(header).not.toHaveClass(/is-scrolled/)
+        const box = await header.evaluate((node) => {
+          const rect = (selector: string) => node.querySelector(selector)!.getBoundingClientRect().toJSON()
+          return {
+            brand: rect('.brand-text'), language: rect('.lang-switch'), toggle: rect('.nav-toggle'),
+            header: node.getBoundingClientRect().toJSON(),
+            viewport: document.documentElement.clientWidth, documentWidth: document.documentElement.scrollWidth
+          }
+        })
+        expect(box.brand.left).toBeGreaterThanOrEqual(box.header.left)
+        expect(box.brand.right).toBeLessThanOrEqual(box.language.left)
+        expect(box.language.right).toBeLessThanOrEqual(box.toggle.left)
+        expect(box.toggle.right).toBeLessThanOrEqual(box.header.right)
+        expect(box.documentWidth).toBe(box.viewport)
+      }
+      if (locale === 'zh-CN') await language.click()
+    }
     await toggle.click()
     const dialog = page.locator('#navOverlay')
     await expect(dialog).toBeVisible()
