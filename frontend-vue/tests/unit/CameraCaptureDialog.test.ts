@@ -125,13 +125,13 @@ describe('CameraCaptureDialog', () => {
     expect(second.track.stop).toHaveBeenCalledOnce()
   })
 
-  it('captures a JPEG at the video source resolution', async () => {
-    const { stream } = createStream()
+  it('hands off the raw frame at the video source resolution and closes the stream', async () => {
+    const { stream, track } = createStream()
     setMediaDevices(vi.fn().mockResolvedValue(stream))
     HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined)
     const drawImage = vi.fn()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+    const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
       callback(new Blob(['jpeg'], { type: 'image/jpeg' }))
     })
 
@@ -149,10 +149,11 @@ describe('CameraCaptureDialog', () => {
     bodyButton('camera-capture').click()
     await settle()
 
-    const [file] = wrapper.emitted('capture')?.[0] ?? []
-    expect(file).toBeInstanceOf(File)
-    expect((file as File).type).toBe('image/jpeg')
-    expect((file as File).name).toBe('fresheye-camera.jpg')
+    const [frame] = wrapper.emitted('capture')?.[0] ?? []
+    expect(frame).toBeInstanceOf(HTMLCanvasElement)
+    expect(frame).toMatchObject({ width: 1920, height: 1080 })
     expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 1920, 1080)
+    expect(encode).not.toHaveBeenCalled()
+    expect(track.stop).toHaveBeenCalledOnce()
   })
 })

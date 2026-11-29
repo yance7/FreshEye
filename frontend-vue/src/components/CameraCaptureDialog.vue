@@ -9,7 +9,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  capture: [file: File]
+  capture: [frame: HTMLCanvasElement]
   close: []
   fallback: []
 }>()
@@ -26,7 +26,7 @@ const video = ref<HTMLVideoElement | null>(null)
 const facingMode = ref<'environment' | 'user'>('environment')
 const cameraStarting = ref(false)
 const cameraError = ref(false)
-const capturing = ref(false)
+const frameRatio = ref(16 / 9)
 
 let stream: MediaStream | null = null
 let requestGeneration = 0
@@ -46,13 +46,13 @@ function invalidateAndStop(): void {
   requestGeneration += 1
   stopActiveStream()
   cameraStarting.value = false
-  capturing.value = false
 }
 
 async function startCamera(): Promise<void> {
   const request = ++requestGeneration
   cameraStarting.value = true
   cameraError.value = false
+  frameRatio.value = 16 / 9
   stopActiveStream()
 
   await nextTick()
@@ -126,36 +126,31 @@ async function flipCamera(): Promise<void> {
   await startCamera()
 }
 
-async function captureCamera(): Promise<void> {
+function updateFrameRatio(): void {
   const target = video.value
-  if (!target || !target.videoWidth || !target.videoHeight) {
+  if (target?.videoWidth && target.videoHeight) frameRatio.value = target.videoWidth / target.videoHeight
+}
+
+function captureCamera(): void {
+  const target = video.value
+  if (!stream || !target?.videoWidth || !target.videoHeight) {
     toast.error(t('home.camera.not_ready'))
     return
   }
 
-  capturing.value = true
-  const canvas = document.createElement('canvas')
-  canvas.width = target.videoWidth
-  canvas.height = target.videoHeight
-  const context = canvas.getContext('2d')
-  if (!context) {
-    capturing.value = false
+  const frame = document.createElement('canvas')
+  frame.width = target.videoWidth
+  frame.height = target.videoHeight
+  try {
+    const context = frame.getContext('2d')
+    if (!context) throw new Error('Camera frame cannot be drawn')
+    context.drawImage(target, 0, 0, frame.width, frame.height)
+  } catch {
     toast.error(t('home.camera.capture_failed'))
     return
   }
 
-  context.drawImage(target, 0, 0, canvas.width, canvas.height)
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, 'image/jpeg', 0.92)
-  })
-
-  if (!blob) {
-    capturing.value = false
-    toast.error(t('home.camera.capture_failed'))
-    return
-  }
-
-  emit('capture', new File([blob], 'fresheye-camera.jpg', { type: 'image/jpeg' }))
+  emit('capture', frame)
   handleClose()
 }
 
@@ -184,22 +179,18 @@ onBeforeUnmount(invalidateAndStop)
       <p :id="descriptionId" class="camera-description">{{ t('home.camera.guide') }}</p>
 
       <div class="camera-viewfinder">
-        <video ref="video" autoplay playsinline muted></video>
-        <div class="camera-guide" aria-hidden="true">
+        <video ref="video" autoplay playsinline muted @loadedmetadata="updateFrameRatio" @resize="updateFrameRatio"></video>
+        <div class="camera-guide" :style="{ '--camera-frame-ratio': frameRatio }" aria-hidden="true">
           <span class="camera-guide-ring"></span>
-          <span class="camera-guide-crosshair"></span>
         </div>
-        <p class="camera-guide-label" aria-hidden="true">{{ t('home.camera.guide') }}</p>
         <div v-if="cameraStarting" class="camera-status" role="status" aria-live="polite"><span class="spinner"></span>{{ t('home.camera.starting') }}</div>
         <div v-else-if="cameraError" class="camera-status camera-error" role="alert">{{ t('home.camera.error') }}</div>
-        <span class="camera-corner top-left" aria-hidden="true"></span><span class="camera-corner top-right" aria-hidden="true"></span>
-        <span class="camera-corner bottom-left" aria-hidden="true"></span><span class="camera-corner bottom-right" aria-hidden="true"></span>
       </div>
 
       <p v-if="cameraError" class="camera-help">{{ t('home.camera.fallback_help') }}</p>
       <div class="camera-actions action-row">
         <button data-testid="camera-flip" class="btn alt" type="button" :disabled="cameraStarting || cameraError" @click="flipCamera">↻ {{ t('home.camera.flip') }}</button>
-        <button data-testid="camera-capture" class="btn" type="button" :disabled="cameraStarting || cameraError || capturing" @click="captureCamera">⌾ {{ t('home.camera.capture') }}</button>
+        <button data-testid="camera-capture" class="btn" type="button" :disabled="cameraStarting || cameraError" @click="captureCamera">⌾ {{ t('home.camera.capture') }}</button>
         <button v-if="cameraError" data-testid="camera-fallback" class="btn alt" type="button" @click="handleFallback">{{ t('home.camera.fallback') }}</button>
       </div>
     </div>
@@ -207,60 +198,76 @@ onBeforeUnmount(invalidateAndStop)
 </template>
 
 <style scoped>
-:global(.camera-dialog-shell) {
+:global(.app-dialog-surface.camera-dialog-shell) {
   width: min(100%, 620px);
-  padding: clamp(16px, 3vw, 24px);
-  border: 1px solid var(--border-hover);
-  border-radius: var(--radius-xl);
-  background: linear-gradient(160deg, rgba(6, 42, 77, 0.97), rgba(4, 22, 43, 0.98));
-  box-shadow: 0 24px 60px rgba(1, 8, 18, 0.62);
+  max-height: calc(100dvh - max(var(--space-4), env(safe-area-inset-top, 0px)) - max(var(--space-4), env(safe-area-inset-bottom, 0px)));
+  margin-block: 0;
+  padding: clamp(var(--space-3), 3vw, var(--space-5));
 }
 
 .camera-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: var(--space-3);
 }
 
 .camera-dialog-head h2 { margin: 0; font-size: 18px; }
-.camera-description { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.camera-dialog-head .icon-btn { width: 44px; height: 44px; flex: none; }
+.camera-description { margin: 0 0 var(--space-3); color: var(--muted); font-size: 13px; line-height: 1.6; }
 
 .camera-viewfinder {
   position: relative;
-  aspect-ratio: 16 / 10;
+  height: clamp(120px, 45dvh, 360px);
+  container-type: size;
   overflow: hidden;
-  display: grid;
-  place-items: center;
   border-radius: var(--radius-lg);
-  background: #020a16;
+  background: var(--abyss);
   border: 1px solid var(--border);
 }
 
-.camera-viewfinder::before { content: ""; position: absolute; inset: 0; z-index: 0; background: #020a16; }
-.camera-viewfinder video { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; background: #020a16; }
-.camera-guide { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
-.camera-guide-ring { width: min(66%, 360px); aspect-ratio: 1; border: 1px solid rgba(141, 243, 230, 0.78); border-radius: 50%; box-shadow: 0 0 0 999px rgba(2, 10, 22, 0.09), 0 0 24px rgba(39, 208, 196, 0.28), inset 0 0 18px rgba(39, 208, 196, 0.08); }
-.camera-guide-crosshair { position: absolute; width: 18px; height: 18px; border: 1px solid rgba(238, 252, 255, 0.35); border-radius: 50%; }
-.camera-guide-label { position: absolute; z-index: 3; left: 50%; bottom: 10px; width: calc(100% - 24px); transform: translateX(-50%); margin: 0; padding: 5px 9px; border-radius: 7px; background: rgba(4, 22, 43, 0.56); color: var(--foam); font-size: 11px; line-height: 1.45; text-align: center; }
-.camera-status { position: absolute; z-index: 5; inset: auto 12px 12px; display: flex; justify-content: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(4, 22, 43, 0.86); color: var(--foam); font-size: 13px; text-align: center; }
-.camera-error { color: #ffd1d1; }
-.camera-corner { position: absolute; z-index: 4; width: 24px; height: 24px; border-color: var(--aqua); border-style: solid; filter: drop-shadow(0 0 7px rgba(39, 208, 196, 0.45)); }
-.camera-corner.top-left { top: 14px; left: 14px; border-width: 2px 0 0 2px; border-radius: 6px 0 0 0; }
-.camera-corner.top-right { top: 14px; right: 14px; border-width: 2px 2px 0 0; border-radius: 0 6px 0 0; }
-.camera-corner.bottom-left { bottom: 14px; left: 14px; border-width: 0 0 2px 2px; border-radius: 0 0 0 6px; }
-.camera-corner.bottom-right { right: 14px; bottom: 14px; border-width: 0 2px 2px 0; border-radius: 0 0 6px 0; }
-.camera-help { margin: 10px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
-.camera-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
+.camera-viewfinder video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.camera-guide { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.camera-guide-ring {
+  width: min(58%, 180px);
+  /* Keep the circle inside the smaller edge of the visible, contained video. */
+  width: min(68cqw, 68cqh, calc(68cqw / var(--camera-frame-ratio)), calc(68cqh * var(--camera-frame-ratio)), 16rem);
+  aspect-ratio: 1;
+  border: 2px solid var(--aqua);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--abyss);
+}
+.camera-status {
+  position: absolute;
+  inset: auto var(--space-3) var(--space-3);
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--abyss);
+  color: var(--foam);
+  font-size: 13px;
+  text-align: center;
+}
+.camera-error { border-color: var(--bad); }
+.camera-help { margin: var(--space-2) 0 0; color: var(--muted); font-size: 13px; text-align: center; }
+.camera-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 
 @media (max-width: 480px) {
-  :global(.camera-dialog-shell) { padding: 14px; }
-  .camera-actions > * { flex: 1 1 100%; width: 100%; }
+  .camera-actions > * { flex: 1 1 auto; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-  :global(.camera-dialog-shell) { margin-block: 8px; }
-  .camera-viewfinder { aspect-ratio: 16 / 8; }
+  .camera-viewfinder { height: clamp(84px, 38dvh, 220px); }
+  .camera-description { margin-bottom: var(--space-2); }
 }
 </style>

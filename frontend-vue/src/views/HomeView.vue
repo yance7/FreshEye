@@ -9,7 +9,7 @@ import { useHistory } from '@/composables/useHistory'
 import { useApi, ApiError, type ServiceReadiness } from '@/composables/useApi'
 import { GUIDE_KEY, LEGACY_GUIDE_KEY, LEGACY_MODEL_KEY, MODEL_KEY } from '@/config'
 import type { PredictionResult, FreshnessLabel, HistoryRecord, RequestProvenance } from '@/types'
-import { blobToDataUrl, prepareImageAssets, type ImageQualityWarning } from '@/utils/imageAssets'
+import { blobToDataUrl, MAX_IMAGE_FILE_BYTES, prepareImageAssets, type ImageQualityWarning } from '@/utils/imageAssets'
 import { confidenceLevel } from '@/utils/prediction'
 import { useMotionPreference } from '@/composables/useMotionPreference'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
@@ -59,7 +59,6 @@ const dragging = ref(false)
 const sampleLoading = ref(false)
 const preparingFile = ref(false)
 
-const MAX_SIZE = 25 * 1024 * 1024 // 25MB
 const ACCEPT_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 
 // ============ 分析状态 ============
@@ -235,33 +234,39 @@ function validateFile(file: File): boolean {
     toast.error(t(/\.hei[cf]$/i.test(file.name) || type.includes('hei') ? 'home.errors.heic' : 'home.errors.format'))
     return false
   }
-  if (file.size > MAX_SIZE) {
+  if (file.size > MAX_IMAGE_FILE_BYTES) {
     toast.error(t('home.errors.size'))
     return false
   }
   return true
 }
 
-async function handleFile(file: File): Promise<boolean> {
-  if (!validateFile(file)) return false
+function beginPhotoPreparation(): number {
   const generation = ++fileGeneration
   preparingFile.value = true
   cancelAnalysis()
   errorMsg.value = ''
   showLowConfidenceModal.value = false
-  try {
-    const assets = await prepareImageAssets(file)
-    const thumbnail = await blobToDataUrl(assets.thumbnail)
-    if (generation !== fileGeneration) {
-      return false
-    }
+  qualityWarnings.value = []
+  return generation
+}
 
+async function preparePhoto(source: File | HTMLCanvasElement, generation: number): Promise<boolean> {
+  try {
+    const assets = await prepareImageAssets(source)
+    if (generation !== fileGeneration) return false
+    const thumbnail = await blobToDataUrl(assets.thumbnail)
+    if (generation !== fileGeneration) return false
+
+    const file = source instanceof File ? source : null
+    const name = file ? file.name.replace(/\.[^.]+$/, '') || 'upload' : 'fresheye-camera'
+    const jpeg = new File([assets.upload], `${name}.jpg`, { type: assets.upload.type })
     const nextPreviewUrl = URL.createObjectURL(assets.preview)
     if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-    selectedFile.value = file
+    selectedFile.value = file ?? jpeg
     previewUrl.value = nextPreviewUrl
     previewBlob.value = assets.preview
-    uploadFile.value = new File([assets.upload], file.name || 'upload.jpg', { type: 'image/jpeg' })
+    uploadFile.value = jpeg
     thumbnailDataUrl.value = thumbnail
     imageDimensions.value = { width: assets.width, height: assets.height }
     qualityWarnings.value = assets.qualityWarnings
@@ -288,6 +293,10 @@ async function handleFile(file: File): Promise<boolean> {
   return true
 }
 
+function handleFile(file: File): void {
+  if (validateFile(file)) void preparePhoto(file, beginPhotoPreparation())
+}
+
 function onPickFile(): void {
   fileInput.value?.click()
 }
@@ -304,7 +313,7 @@ function onCameraChange(e: Event): void {
   const file = input.files?.[0]
   if (file) {
     cameraModal.value = false
-    void handleFile(file)
+    handleFile(file)
   }
   input.value = ''
 }
@@ -343,9 +352,14 @@ function onPaste(e: ClipboardEvent): void {
   }
 }
 
-async function onCameraCapture(file: File): Promise<void> {
+function onCameraCapture(frame: HTMLCanvasElement): void {
   cameraModal.value = false
-  await handleFile(file)
+  void preparePhoto(frame, beginPhotoPreparation())
+}
+
+function onCameraFallback(): void {
+  cameraModal.value = false
+  cameraInput.value?.click()
 }
 
 function openCamera(): void {
@@ -361,19 +375,24 @@ const samples = computed(() => [
 async function loadSample(src: string): Promise<void> {
   if (sampleLoading.value || analyzing.value) return
   sampleLoading.value = true
+  const generation = beginPhotoPreparation()
   try {
     const res = await fetch(src)
     if (!res.ok) throw new Error(`sample request failed: ${res.status}`)
     const blob = await res.blob()
+    if (generation !== fileGeneration) return
     const extension = src.endsWith('.png') ? 'png' : 'webp'
     const file = new File([blob], `sample.${extension}`, { type: blob.type || `image/${extension}` })
-    if (await handleFile(file)) {
+    if (validateFile(file) && await preparePhoto(file, generation)) {
       await nextTick()
-      document.getElementById('preview-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      if (generation === fileGeneration) {
+        document.getElementById('preview-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
     }
   } catch {
-    toast.error(t('home.errors.network'))
+    if (generation === fileGeneration) toast.error(t('home.errors.network'))
   } finally {
+    if (generation === fileGeneration) preparingFile.value = false
     sampleLoading.value = false
   }
 }
@@ -923,7 +942,7 @@ function closeLowConfidenceModal(): void {
     v-if="cameraModal"
     :open="cameraModal"
     @close="cameraModal = false"
-    @fallback="cameraInput?.click()"
+    @fallback="onCameraFallback"
     @capture="onCameraCapture"
   />
 
@@ -1150,9 +1169,11 @@ function closeLowConfidenceModal(): void {
         <span><strong>{{ fileInfo.size }}</strong></span>
         <span><strong>{{ fileInfo.dimensions }}</strong></span>
       </div>
-      <div v-if="qualityWarnings.length" data-testid="image-quality" class="error-msg" role="status">
-        <p>{{ t('home.quality.intro') }}</p>
-        <p v-for="warning in qualityWarnings" :key="warning">{{ t(`home.quality.${warning}`) }}</p>
+      <div v-if="qualityWarnings.length" data-testid="image-quality" class="quality-hints" role="status">
+        <strong>{{ t('home.quality.intro') }}</strong>
+        <ul>
+          <li v-for="warning in qualityWarnings" :key="warning">{{ t(`home.quality.${warning}`) }}</li>
+        </ul>
       </div>
       <div class="preview-actions">
         <button v-if="selectedFile && uploadFile" class="btn" type="button" :disabled="analyzing || preparingFile" @click="analyze">
@@ -1745,6 +1766,16 @@ function closeLowConfidenceModal(): void {
   border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md);
 }
 .upload-error { margin-inline: 0; }
+.quality-hints {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--foam);
+  font-size: 13.5px;
+}
+.quality-hints ul { margin: var(--space-1) 0 0; padding-inline-start: var(--space-5); }
 
 /* ============ 骨架屏 ============ */
 .skeleton-grid {

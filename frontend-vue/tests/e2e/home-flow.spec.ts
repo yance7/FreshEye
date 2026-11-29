@@ -82,6 +82,96 @@ test('opens a pre-generated sample report without sending an inference request',
   await expect(page.locator('.history-item')).toHaveCount(0)
 })
 
+test('uploads a JPEG at the oriented dimensions after a glare warning', async ({ page }) => {
+  await page.route('**/health*', (route) => route.fulfill({ status: 200, json: { status: 'ok' } }))
+  const multipartBodies: Buffer[] = []
+  await page.route('**/predict_with_gradcam**', (route) => {
+    const body = route.request().postDataBuffer()
+    if (body) multipartBodies.push(body)
+    return route.fulfill({ json: responseFor({ freshness_level: 0, confidence_score: 0.92 }) })
+  })
+  await page.goto('/')
+  await dismissGuide(page)
+
+  const jpegBase64 = await page.evaluate(async () => {
+    const image = new Image()
+    image.src = './assets/samples/fresh.webp'
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 800
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    context.fillStyle = 'white'
+    context.fillRect(0, 0, 320, canvas.height)
+    return canvas.toDataURL('image/jpeg').split(',')[1]
+  })
+  const jpeg = Buffer.from(jpegBase64, 'base64')
+  // JPEG APP1 containing an EXIF Orientation value of 6 (rotate 90° clockwise).
+  const orientation = Buffer.from('ffe100224578696600004d4d002a00000008000101120003000000010006000000000000', 'hex')
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'oriented.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.concat([jpeg.subarray(0, 2), orientation, jpeg.subarray(2)])
+  })
+
+  await expect(page.locator('.preview-info')).toContainText('800 × 1600')
+  await expect(page.getByTestId('image-quality').locator('li')).toHaveCount(1)
+  await expect(page.getByTestId('image-quality')).toContainText('反光')
+  expect(multipartBodies).toHaveLength(0)
+  await analyze(page)
+  expect(multipartBodies).toHaveLength(1)
+
+  const body = multipartBodies[0]
+  const imageStart = body.indexOf('\r\n\r\n') + 4
+  const imageEnd = body.lastIndexOf('\r\n--')
+  expect(body.subarray(0, imageStart).toString()).toContain('Content-Type: image/jpeg')
+  expect(body.subarray(imageStart, imageStart + 3).toString('hex')).toBe('ffd8ff')
+  const uploadDimensions = await page.evaluate(async (bytes) => {
+    const decoded = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }))
+    const dimensions = [decoded.width, decoded.height]
+    decoded.close()
+    return dimensions
+  }, [...body.subarray(imageStart, imageEnd)])
+  expect(uploadDimensions).toEqual([512, 1024])
+})
+
+test('prechecks pasted and dropped photos and clears warnings from the previous photo', async ({ page }) => {
+  const predictions = await mockApi(page, { freshness_level: 0, confidence_score: 0.92 })
+  await page.goto('/')
+  await dismissGuide(page)
+
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 400
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#080808'
+    context.fillRect(0, 0, 400, 400)
+    return new Promise<void>((resolve) => {
+      canvas.toBlob((image) => {
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File([image!], 'dropped.png', { type: 'image/png' }))
+        document.querySelector('#uploadZone .upload-zone')!.dispatchEvent(
+          new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })
+        )
+        resolve()
+      })
+    })
+  })
+  await expect(page.locator('.preview-info')).toContainText('dropped.png')
+  await expect(page.getByTestId('image-quality')).toContainText('偏暗')
+
+  await page.evaluate(async () => {
+    const sample = await fetch('./assets/samples/fresh.webp')
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File([await sample.blob()], 'pasted.webp', { type: 'image/webp' }))
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+  })
+  await expect(page.locator('.preview-info')).toContainText('pasted.webp')
+  await expect(page.getByTestId('image-quality')).toHaveCount(0)
+  expect(predictions).toHaveLength(0)
+})
+
 for (const viewport of [{ name: 'desktop', width: 1280, height: 800 }, { name: 'mobile', width: 390, height: 844 }]) {
 test(`keeps the photo after a 503 and retries only on user action (${viewport.name})`, async ({ page }) => {
   await page.setViewportSize({ width: viewport.width, height: viewport.height })

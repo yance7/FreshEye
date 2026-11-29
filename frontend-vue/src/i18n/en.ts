@@ -31,7 +31,7 @@ const en = {
       choose_photo: 'Choose photo',
       privacy: 'The photo is sent to the FreshEye inference service on Hugging Face; history stays on this device.',
       privacy_details_title: 'How images, caches, and device history are handled',
-      privacy_details: 'This page uses browser Canvas to encode the photo as JPEG (maximum side 1280 pixels, quality 0.9) before sending it to the FreshEye Space for analysis. Service code in this repository does not write uploaded originals to application files; its logs record model version, class, confidence, duration, and cache status, not image bytes. Predictions and Grad-CAM results are cached in process memory (up to 128 entries of each type, nominally 30 minutes with lazy expiry). It has not been verified whether the running hosted revision matches this repository or what platform-side log and retention rules apply. The browser keeps up to 50 history records: original thumbnails have a maximum side of 160 pixels, and heatmaps are normally resized to a maximum side of 320 pixels, but may remain at their supplied size if compression fails. History remains until you clear it or clear site data.',
+      privacy_details: 'This page uses browser Canvas to encode the photo as JPEG (maximum side 1024 pixels, quality 0.85) before sending it to the FreshEye Space for analysis. Service code in this repository does not write uploaded originals to application files; its logs record model version, class, confidence, duration, and cache status, not image bytes. Predictions and Grad-CAM results are cached in process memory (up to 128 entries of each type, nominally 30 minutes with lazy expiry). It has not been verified whether the running hosted revision matches this repository or what platform-side log and retention rules apply. The browser keeps up to 50 history records: original thumbnails have a maximum side of 160 pixels, and heatmaps are normally resized to a maximum side of 320 pixels, but may remain at their supplied size if compression fails. History remains until you clear it or clear site data.',
       onboarding: 'Click or drag a fish-eye image here',
       preview_alt: 'Fish-eye image preview',
       analyze: 'Analyze',
@@ -45,7 +45,7 @@ const en = {
     camera: {
       title: 'Camera viewfinder', starting: 'Opening camera…', error: 'Camera access failed. Check browser permissions.',
       fallback_help: 'You can also choose an image from this device.', fallback: 'Choose image',
-      flip: 'Flip camera', capture: 'Capture', close: 'Close viewfinder', not_ready: 'Camera is not ready', capture_failed: 'Capture failed. Please retry', guide: 'Point the lens directly at the fish eye; keep it sharp and well lit. The circle is a guide; the full frame is saved.'
+      flip: 'Flip camera', capture: 'Capture', close: 'Close viewfinder', not_ready: 'Camera is not ready', capture_failed: 'Capture failed. Please retry', guide: 'Center the fish eye in the circle and use even light. Capture includes the full frame.'
     },
     model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: 'Model version', advanced: 'Advanced settings', advanced_hint: 'V2 is the default', note: 'Original results: V1/V2 scored 98.88%/99.29% on MFED and 81.78%/81.18% on FFE. MFED used image-level splits; independence by fish remains unverified.' },
     result: {
@@ -87,7 +87,13 @@ const en = {
       warning_low: 'Confidence in this grade is low. Retake the photo facing the fish eye in even light.',
       close_warning: 'Dismiss warning'
     },
-    quality: { intro: 'Capture hints (advisory only; analysis remains available):', low_resolution: 'The image resolution is low; move closer and retake it.', dark: 'The overall image may be too dark; add even lighting.', bright: 'The overall image may be too bright; adjust lighting and avoid glare.' },
+    quality: {
+      intro: 'Capture tips. You can still analyze this photo.',
+      low_resolution: 'Resolution is low. Move closer and retake the photo.',
+      dark: 'The photo looks dark. Add even lighting.',
+      bright: 'Glare or strong light may hide detail. Adjust the light or angle.',
+      blurry: 'Details look blurry. Focus on the fish eye and hold the camera steady.'
+    },
     prediction: {
       high: {
         appearance: 'Reference template: clear cornea, distinct pupil and glossy surface.',
@@ -424,7 +430,7 @@ const en = {
       { id: '1', node: 'image_upload', type: 'Frontend', duty: 'Receive an image by click, drag, paste, or camera' },
       { id: '2', node: 'quality_check', type: 'Frontend', duty: 'Validate JPG / PNG / WebP and the ≤25 MB limit' },
       { id: '3', node: 'quality_reject', type: 'Frontend', duty: 'Explain invalid input and suggest a retake' },
-      { id: '4', node: 'image_preprocess', type: 'Frontend', duty: 'Compress large images to 1280 px at quality 0.9' },
+      { id: '4', node: 'image_preprocess', type: 'Frontend', duty: 'Encode JPEG at quality 0.85 with a maximum side of 1024 px' },
       { id: '5', node: 'api_request', type: 'Frontend', duty: 'POST FormData to /predict_with_gradcam' },
       { id: '6', node: 'model_inference', type: 'Backend', duty: 'Run FishFreshNet V1 / V2 CNN inference and return probabilities' },
       { id: '7b', node: 'mid_conf_hint', type: 'Frontend', duty: 'Show the moderate-confidence banner and sensory-check reminder' },

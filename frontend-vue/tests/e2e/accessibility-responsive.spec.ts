@@ -101,3 +101,67 @@ test('keeps reduced motion final states and landscape dialogs reachable', async 
   await page.locator('.camera-dialog-head .icon-btn').click()
   await expect(dialog).toHaveCount(0)
 })
+
+test('keeps the guide centered and the camera controls clickable above a mobile safe area', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'The simulated hardware safe area uses Chromium CDP')
+  test.setTimeout(45_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async ({ video } = {}) => {
+      const facingMode = typeof video === 'object' ? video.facingMode : undefined
+      const front = typeof facingMode === 'object' && facingMode.ideal === 'user'
+      const canvas = document.createElement('canvas')
+      canvas.width = front ? 540 : 960
+      canvas.height = front ? 960 : 540
+      const context = canvas.getContext('2d')!
+      const stream = canvas.captureStream()
+      const [track] = stream.getVideoTracks()
+      const draw = window.setInterval(() => {
+        if (track.readyState === 'ended') {
+          window.clearInterval(draw)
+          return
+        }
+        context.fillStyle = '#527779'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+      }, 30)
+      return stream
+    }
+  })
+  const cdp = await page.context().newCDPSession(page)
+  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right: 0, bottom: 34, left: 0 } })
+    await page.goto('/')
+    await dismissGuide(page)
+    const camera = page.getByRole('button', { name: '拍照', exact: true })
+    await camera.click()
+    const close = page.getByRole('button', { name: '关闭取景器' })
+    await expect(close).toBeInViewport({ ratio: 1 })
+    await close.click()
+    await expect(camera).toBeFocused()
+    await camera.click()
+
+    const video = page.locator('.camera-viewfinder video')
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(960)
+    await page.getByTestId('camera-flip').click()
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(540)
+
+    const ring = page.locator('.camera-guide-ring')
+    await expect(ring).toBeVisible()
+    await expect(page.locator('.camera-actions')).toHaveCSS('padding-bottom', '34px')
+    const ringBox = (await ring.boundingBox())!
+    const videoBox = (await video.boundingBox())!
+    expect(Math.abs(ringBox.width - ringBox.height)).toBeLessThan(1)
+    expect(Math.abs(ringBox.x + ringBox.width / 2 - videoBox.x - videoBox.width / 2)).toBeLessThan(1)
+    expect(Math.abs(ringBox.y + ringBox.height / 2 - videoBox.y - videoBox.height / 2)).toBeLessThan(1)
+    expect(ringBox.width).toBeLessThan(Math.min(videoBox.width, videoBox.height * 540 / 960))
+
+    const shutter = page.getByTestId('camera-capture')
+    await expect(shutter).toBeInViewport({ ratio: 1 })
+    const shutterBox = (await shutter.boundingBox())!
+    expect(shutterBox.y + shutterBox.height).toBeLessThanOrEqual(viewport.height - 34)
+    await shutter.click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('.preview-info')).toContainText('540 × 960')
+  }
+})
