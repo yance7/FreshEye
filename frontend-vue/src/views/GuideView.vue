@@ -1,10 +1,33 @@
 <script setup lang="ts">
 // 使用指南视图：页头 + 三步流程 + 拍照教程 + FAQ
-import { ref, computed, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/i18n'
+import PhotoCaptureExample from '@/components/PhotoCaptureExample.vue'
+import { photoExampleFromHash, photoExampleHash, type PhotoExampleState } from '@/utils/photoExample'
 
 const { t, tm, locale } = useI18n()
-const sampleImage = `${import.meta.env.BASE_URL}assets/samples/highly-fresh.webp`
+const route = useRoute()
+const router = useRouter()
+const photoExamples = ref<HTMLElement | null>(null)
+const photoMode = computed(() => photoExampleFromHash(route.hash) ?? 'clear')
+
+function selectPhotoMode(mode: PhotoExampleState): void {
+  void router.push({ query: route.query, hash: photoExampleHash(mode) })
+}
+
+function alignPhotoExamples(): void {
+  if (photoExampleFromHash(route.hash)) photoExamples.value?.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
+
+onMounted(() => {
+  if (!photoExampleFromHash(route.hash)) return
+  alignPhotoExamples()
+  photoExamples.value?.querySelector('h2')?.focus({ preventScroll: true })
+})
+watch(() => route.hash, (_hash, previous) => {
+  if (!photoExampleFromHash(previous)) alignPhotoExamples()
+}, { flush: 'post' })
 
 interface Step { num: string; title: string; text: string }
 interface Faq { q: string; a: string; open: boolean }
@@ -58,19 +81,14 @@ function toggleFaq(idx: number): void {
   </section>
 
   <!-- 拍照教程 -->
-  <section class="reveal">
+  <section id="photo-examples" ref="photoExamples" class="reveal">
     <div class="section-head">
-      <h2 class="section-title">{{ t('guide.photo_title') }}</h2>
+      <h2 class="section-title" tabindex="-1">{{ t('guide.photo_title') }}</h2>
     </div>
     <p class="intro-sub">{{ t('guide.photo_intro') }}</p>
-    <div class="viewfinder-guide glass-card">
-      <div class="viewfinder-guide-media">
-        <img :src="sampleImage" :alt="t('guide.photo_title')" loading="lazy" decoding="async" />
-        <span class="viewfinder-guide-ring" aria-hidden="true"></span>
-        <span class="viewfinder-guide-hint">{{ t('guide.photo_hint') }}</span>
-      </div>
-      <p class="viewfinder-guide-note">{{ t('guide.photo_text') }}</p>
-      <p class="viewfinder-guide-note"><a class="text-link source-link" href="https://github.com/yance7/FreshEye/blob/c5d901979731603f18fca83c526bd1272ab90bd6/frontend-vue/public/assets/samples/highly-fresh.webp" target="_blank" rel="noopener noreferrer">{{ t('guide.photo_source') }}</a></p>
+    <div class="photo-examples-card glass-card">
+      <PhotoCaptureExample :mode="photoMode" @update:mode="selectPhotoMode" />
+      <p class="photo-examples-note">{{ t('guide.photo_text') }}</p>
     </div>
     <div class="photo-check-grid">
       <article class="card photo-check-card">
@@ -185,12 +203,8 @@ function toggleFaq(idx: number): void {
 .user-title { font-size: 17px; font-weight: 700; color: var(--white); margin: 0 0 var(--space-2); }
 .user-text { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 0; }
 
-.viewfinder-guide { display: grid; grid-template-columns: minmax(220px, 360px) 1fr; gap: var(--space-5); align-items: center; margin-bottom: var(--space-5); }
-.viewfinder-guide-media { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--ink); }
-.viewfinder-guide-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.viewfinder-guide-ring { position: absolute; width: 48%; aspect-ratio: 1; left: 26%; top: 17%; border: 2px solid var(--aqua); border-radius: 50%; box-shadow: 0 0 0 999px rgba(4, 16, 29, 0.16), 0 0 24px rgba(39, 208, 196, 0.45); }
-.viewfinder-guide-hint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: var(--white); font-size: 12px; text-shadow: 0 1px 4px #00111f; }
-.viewfinder-guide-note { margin: 0; color: var(--foam); line-height: 1.8; font-size: 13.5px; }
+.photo-examples-card { margin-bottom: var(--space-5); }
+.photo-examples-note { margin: var(--space-4) 0 0; color: var(--muted); line-height: 1.75; font-size: 13.5px; }
 .photo-check-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -230,7 +244,6 @@ function toggleFaq(idx: number): void {
 .faq-list { display: flex; flex-direction: column; gap: var(--space-3); }
 @media (max-width: 640px) {
   .users-grid { grid-template-columns: 1fr; }
-  .viewfinder-guide { grid-template-columns: 1fr; }
   .photo-check-grid { grid-template-columns: 1fr; }
 }
 </style>

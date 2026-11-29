@@ -90,7 +90,11 @@ const en = {
       low_resolution: 'Resolution is low. Move closer and retake the photo.',
       dark: 'The photo looks dark. Add even lighting.',
       bright: 'Glare or strong light may hide detail. Adjust the light or angle.',
-      blurry: 'Details look blurry. Focus on the fish eye and hold the camera steady.'
+      blurry: 'Details look blurry. Focus on the fish eye and hold the camera steady.',
+      example: 'View photo example',
+      example_title: 'Photo examples',
+      close_example: 'Close',
+      guide_link: 'Open the guide in a new tab'
     },
     prediction: {
       high: {
@@ -240,12 +244,32 @@ const en = {
     steps_title: '3-Step Workflow',
     photo_title: 'Photo Tutorial',
     photo_source: 'Fish-eye photo example',
+    examples: {
+      choose: 'Compare photo examples',
+      clear: {
+        label: 'Clear',
+        feature: 'The edge of the pupil and the cornea are easy to see.',
+        action: 'Aim directly at the fish eye. Take the photo once the edges look sharp.',
+        alt: 'A fish eye with a crisp pupil and visible cornea'
+      },
+      blur: {
+        label: 'Out of focus',
+        feature: 'The pupil edge looks soft and fine details blend together.',
+        action: 'Tap the fish eye to focus. Wait for the outline to sharpen before you shoot.',
+        alt: 'The same fish eye with blurred edges and fine detail'
+      },
+      glare: {
+        label: 'Strong glare',
+        feature: 'A bright reflection hides parts of the pupil and cornea.',
+        action: 'Move the light or tilt the camera until the reflection moves off the eye.',
+        alt: 'The same fish eye with a bright reflection covering its detail'
+      }
+    },
     faq_title: 'FAQ',
     tips_title: 'Best Practices',
     kicker_pass: 'Correct',
     kicker_check: 'Needs attention',
     photo_intro: 'Use the example image and the written checklist below; point the lens directly at the fish eye.',
-    photo_hint: 'Center the fish eye in the circle',
     photo_text: 'Point the lens directly at the fish eye, keeping the whole eye sharp and evenly lit. Adjust the light or position to reduce glare. JPG, PNG and WebP are supported; convert HEIC/HEIF to JPEG or use the in-app camera.',
     correct_title: 'Correct Example',
     correct_intro: 'The eye is centered, sharp, and evenly lit, so the cornea and pupil provide usable visual features.',

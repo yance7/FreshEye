@@ -71,8 +71,10 @@ export function assessImageQuality(width: number, height: number, sample?: Quali
   }
   const mean = total / gray.length
   if (mean < 20) warnings.push('dark')
-  else if (mean > 245 || clipped / gray.length >= 0.12) warnings.push('bright')
-  else if (warnings.length === 0 && hasSoftDetail(gray, sampleWidth, sampleHeight)) warnings.push('blurry')
+  else {
+    if (mean > 245 || clipped / gray.length >= 0.12) warnings.push('bright')
+    if (!warnings.includes('low_resolution') && hasSoftDetail(gray, sampleWidth, sampleHeight)) warnings.push('blurry')
+  }
   return warnings
 }
 

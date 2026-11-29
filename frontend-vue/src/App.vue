@@ -137,10 +137,10 @@ function onPopState(): void {
   popstateNavigation = true
 }
 
-function focusMainAfterRoute(): void {
+function focusMainAfterRoute(keepFocus: boolean): void {
   const wasPopstate = popstateNavigation
   popstateNavigation = false
-  if (wasPopstate) return
+  if (wasPopstate || keepFocus) return
   void nextTick(() => {
     document.getElementById('main-content')?.focus({ preventScroll: true })
   })
@@ -164,8 +164,8 @@ onMounted(() => {
   revealMutations.observe(document.body, { childList: true, subtree: true })
 
   window.addEventListener('popstate', onPopState)
-  removeAfterEach = router.afterEach((_to, _from, failure) => {
-    if (!failure) focusMainAfterRoute()
+  removeAfterEach = router.afterEach((to, from, failure) => {
+    if (!failure) focusMainAfterRoute(to.name === 'guide' && from.name === 'guide' && to.hash !== from.hash)
   })
 })
 onBeforeUnmount(() => {

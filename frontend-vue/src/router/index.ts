@@ -2,6 +2,7 @@
 // 使用 HTML5 history，与 Vite 的多页面静态入口配合，避免公开 URL 出现 #/
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
+import { photoExampleFromHash } from '@/utils/photoExample'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -61,6 +62,7 @@ const router = createRouter({
     // About resolves fragments after the async view and mobile directory are laid out.
     if (to.name === 'about' && to.hash) return false
     if (savedPosition) return savedPosition
+    if (to.name === 'guide' && photoExampleFromHash(to.hash)) return false
     return { top: 0 }
   }
 })

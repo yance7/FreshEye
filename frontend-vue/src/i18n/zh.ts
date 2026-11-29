@@ -90,7 +90,11 @@ const zh = {
       low_resolution: '分辨率较低，建议靠近鱼眼重拍。',
       dark: '照片偏暗，建议补充均匀光线。',
       bright: '反光或强光可能遮住细节，建议调整光线或拍摄角度。',
-      blurry: '细节可能模糊，请对焦鱼眼并稳住相机。'
+      blurry: '细节可能模糊，请对焦鱼眼并稳住相机。',
+      example: '查看拍摄示意',
+      example_title: '拍摄示意',
+      close_example: '关闭',
+      guide_link: '在新标签页打开指南'
     },
     prediction: {
       high: {
@@ -240,12 +244,32 @@ const zh = {
     steps_title: '三步使用流程',
     photo_title: '拍照教程',
     photo_source: '鱼眼拍摄示意',
+    examples: {
+      choose: '对比拍摄效果',
+      clear: {
+        label: '清晰',
+        feature: '瞳孔边缘完整，角膜纹理清楚。',
+        action: '正对鱼眼，确认边缘清晰后再拍。',
+        alt: '瞳孔边缘和角膜清晰的鱼眼'
+      },
+      blur: {
+        label: '失焦',
+        feature: '瞳孔边缘发虚，细小纹理混在一起。',
+        action: '轻点鱼眼对焦，等轮廓清晰后再拍。',
+        alt: '同一只鱼眼，边缘和细节失焦'
+      },
+      glare: {
+        label: '强反光',
+        feature: '亮斑盖住部分瞳孔和角膜细节。',
+        action: '移动光源或稍微改变拍摄角度，让亮斑离开鱼眼。',
+        alt: '同一只鱼眼，细节被强反光遮住'
+      }
+    },
     faq_title: '常见问题 FAQ',
     tips_title: '最佳实践 Tips',
     kicker_pass: '正确',
     kicker_check: '需注意',
     photo_intro: '请参考示例图和以下文字清单，拍摄时让镜头正对鱼眼。',
-    photo_hint: '把鱼眼对准圆圈中心',
     photo_text: '镜头正对鱼眼，保持眼部清晰完整、光线均匀；调整光源或角度以减少反光。支持 JPG、PNG、WebP；HEIC/HEIF 请先转为 JPEG，或使用应用内相机拍摄。',
     correct_title: '正确示例',
     correct_intro: '鱼眼位于画面中央，轮廓清晰、光线均匀，适合提取角膜与瞳孔等视觉特征。',
