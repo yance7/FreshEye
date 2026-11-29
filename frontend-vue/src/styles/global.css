@@ -63,9 +63,28 @@
   --z-modal: 300;
   --z-skip: 1000;
 
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-inline: max(var(--safe-area-left), var(--safe-area-right));
+
   --navbar-h: 64px;
   --navbar-content-max: 1504px;
-  --navbar-float-gap: 8px;
+  --navbar-float-max: calc(var(--navbar-content-max) - 2 * var(--space-6));
+  --navbar-float-margin: var(--space-2);
+  --navbar-float-gap: var(--space-4);
+  --navbar-float-radius: 32px;
+  --navbar-rest-bottom: calc(var(--safe-area-top) + var(--navbar-h));
+  --navbar-float-top: calc(var(--safe-area-top) + var(--navbar-float-gap));
+  --navbar-float-bottom: calc(var(--navbar-float-top) + var(--navbar-h));
+  --navbar-anchor-offset: calc(var(--navbar-float-bottom) + var(--space-3));
+  --navbar-glass: rgba(4, 22, 43, 0.55);
+  --navbar-float-solid: rgba(4, 22, 43, 0.96);
+  --navbar-float-glass: rgba(7, 26, 47, 0.82);
+  --navbar-backdrop: blur(16px) saturate(135%);
+  --navbar-float-border: rgba(141, 243, 230, 0.24);
+  --navbar-float-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 36px rgba(2, 10, 22, 0.38);
 }
 
 /* ============ 基础重置 ============ */
@@ -103,8 +122,8 @@ body {
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-top: var(--safe-area-top);
+  padding-bottom: var(--safe-area-bottom);
   touch-action: manipulation;
 }
 
@@ -154,8 +173,8 @@ body::after {
 /* ============ 无障碍：跳转链接 + 锚点偏移 ============ */
 .skip-link {
   position: fixed;
-  top: 0;
-  left: 16px;
+  top: var(--safe-area-top);
+  left: max(var(--space-4), var(--safe-area-left));
   z-index: var(--z-skip);
   padding: 10px 18px;
   background: var(--aqua);
@@ -165,18 +184,18 @@ body::after {
   font-size: 14px;
   text-decoration: none;
   min-height: 44px;
-  transform: translateY(calc(-100% - env(safe-area-inset-top, 0px) - 8px));
+  transform: translateY(calc(-100% - var(--safe-area-top) - var(--space-2)));
   transition: transform var(--transition);
 }
 .skip-link:focus { transform: translateY(0); outline: 3px solid var(--foam); outline-offset: -3px; }
-[id], section { scroll-margin-top: calc(var(--navbar-h) + env(safe-area-inset-top, 0px) + var(--navbar-float-gap) + var(--space-3)); }
+[id], section { scroll-margin-top: var(--navbar-anchor-offset); }
 :focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; border-radius: 4px; }
 
 /* ============ 主容器 ============ */
 main {
   max-width: 920px;
   margin: 0 auto;
-  padding: calc(var(--navbar-h) + env(safe-area-inset-top, 0px) + var(--space-7)) clamp(16px, 4vw, 32px) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  padding: calc(var(--navbar-h) + var(--space-7)) clamp(16px, 4vw, 32px) calc(var(--space-8) + var(--safe-area-bottom));
 }
 section { margin-bottom: var(--space-7); }
 
@@ -419,45 +438,56 @@ section { margin-bottom: var(--space-7); }
 /* ============ 导航栏 ============ */
 .navbar {
   --navbar-inline-padding: var(--space-5);
+  --navbar-inner-top: var(--safe-area-top);
   position: fixed;
   top: 0; left: 0; right: 0;
-  height: calc(var(--navbar-h) + env(safe-area-inset-top, 0px));
+  height: var(--navbar-rest-bottom);
   z-index: var(--z-nav);
-  padding-top: env(safe-area-inset-top, 0px);
-  background: rgba(4, 22, 43, 0.55);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  border-bottom: 1px solid var(--border);
-  transition: background var(--transition), box-shadow var(--transition), border-color var(--transition), padding var(--transition);
+  background-color: var(--abyss);
+  border: 1px solid transparent;
+  border-bottom-color: var(--border);
+  transition: top var(--transition), left var(--transition), right var(--transition), height var(--transition),
+    background-color var(--transition), border-color var(--transition), border-radius var(--transition), box-shadow var(--transition);
 }
 .navbar.is-scrolled {
-  --navbar-inline-padding: var(--space-4);
-  top: calc(var(--navbar-float-gap) + env(safe-area-inset-top, 0px));
-  left: 50%; right: auto;
-  width: min(1180px, calc(100% - 32px));
+  --navbar-inner-top: 0px;
+  /* Resolve all inset values to lengths before interpolation in WebKit. */
+  --navbar-float-side: max(var(--navbar-float-margin), var(--safe-area-inline), calc((100vw - var(--navbar-float-max)) / 2));
+  top: var(--navbar-float-top);
+  left: var(--navbar-float-side);
+  right: var(--navbar-float-side);
   height: var(--navbar-h);
-  padding-top: 0;
-  transform: translateX(-50%);
-  background: rgba(4, 22, 43, 0.94);
-  border: 1px solid rgba(141, 243, 230, 0.22);
-  border-radius: 20px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 36px rgba(2, 10, 22, 0.38);
+  background-color: var(--navbar-float-solid);
+  border-color: var(--navbar-float-border);
+  border-radius: var(--navbar-float-radius);
+  box-shadow: var(--navbar-float-shadow);
 }
-@supports (backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px)) {
-  .navbar.is-scrolled { background: rgba(4, 22, 43, 0.76); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .navbar {
+    background-color: var(--navbar-glass);
+    -webkit-backdrop-filter: var(--navbar-backdrop);
+    backdrop-filter: var(--navbar-backdrop);
+  }
+  .navbar.is-scrolled { background-color: var(--navbar-float-glass); }
 }
 
 .navbar-inner {
+  /* Keep control positions tied to the viewport while the glass edge moves. */
+  position: absolute;
+  top: var(--navbar-inner-top);
+  left: 50%;
+  transform: translateX(-50%);
   display: grid;
   grid-template-columns: minmax(max-content, 4fr) auto minmax(max-content, 5fr);
   align-items: center;
   column-gap: var(--space-4);
-  max-width: var(--navbar-content-max);
-  height: 100%;
-  margin-inline: auto;
-  padding-inline: max(var(--navbar-inline-padding), env(safe-area-inset-left, 0px))
-    max(var(--navbar-inline-padding), env(safe-area-inset-right, 0px));
+  width: min(100vw, var(--navbar-content-max));
+  height: calc(var(--navbar-h) - 2px);
+  padding-inline: max(var(--navbar-inline-padding), calc(var(--safe-area-inline) + var(--space-2)));
+  pointer-events: none;
+  transition: top var(--transition);
 }
+.navbar-inner > * { pointer-events: auto; }
 
 .brand { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; width: max-content; max-width: 100%; text-decoration: none; }
 .brand-logo { display: block; flex-shrink: 0; }
@@ -588,7 +618,7 @@ section { margin-bottom: var(--space-7); }
   width: 44px; height: 44px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   padding: 10px;
 }
@@ -596,7 +626,7 @@ section { margin-bottom: var(--space-7); }
   display: block;
   width: 100%; height: 2px;
   background: var(--foam);
-  transition: transform 0.3s ease, opacity 0.3s ease;
+  transition: transform var(--transition), opacity var(--transition);
 }
 .nav-toggle.is-open .nav-toggle-bar:nth-child(1) { transform: translateY(7px) rotate(45deg); }
 .nav-toggle.is-open .nav-toggle-bar:nth-child(2) { opacity: 0; }
@@ -604,26 +634,28 @@ section { margin-bottom: var(--space-7); }
 
 .nav-overlay {
   position: fixed;
-  top: calc(var(--navbar-h) + env(safe-area-inset-top, 0px));
+  top: var(--navbar-rest-bottom);
   right: 0;
   bottom: 0;
   left: 0;
-  background: rgba(4, 22, 43, 0.97);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--navbar-float-solid);
+  -webkit-backdrop-filter: var(--navbar-backdrop);
+  backdrop-filter: var(--navbar-backdrop);
   z-index: var(--z-overlay);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: overlay-fade 0.25s ease;
+  overflow-y: auto;
+  padding: var(--space-4) max(var(--space-4), var(--safe-area-inline)) calc(var(--space-4) + var(--safe-area-bottom));
+  animation: overlay-fade var(--transition);
+  transition: top var(--transition);
   overscroll-behavior: contain;
 }
-.nav-overlay.is-scrolled { top: calc(var(--navbar-h) + var(--navbar-float-gap) + env(safe-area-inset-top, 0px)); }
+.nav-overlay.is-scrolled { top: var(--navbar-float-bottom); }
 @keyframes overlay-fade { from { opacity: 0; } to { opacity: 1; } }
 .nav-overlay-links {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  margin: auto;
   text-align: center;
 }
 .nav-overlay-links a {
@@ -692,7 +724,7 @@ section { margin-bottom: var(--space-7); }
 /* ============ Toast 通知（右上角细条，不抢主按钮样式） ============ */
 .toast-container {
   position: fixed;
-  top: calc(var(--navbar-h) + env(safe-area-inset-top, 0px) + 10px);
+  top: var(--navbar-anchor-offset);
   right: max(16px, env(safe-area-inset-right, 0px));
   left: auto;
   transform: none;
@@ -1082,6 +1114,7 @@ footer.competition-footer::before {
   .nav-links { gap: 8px; }
 }
 @media (max-width: 900px) {
+  :root { --navbar-float-gap: var(--space-3); --navbar-float-radius: 24px; }
   .navbar { --navbar-inline-padding: var(--space-4); }
   .navbar-inner { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); }
   .nav-links { display: none; }
@@ -1134,7 +1167,6 @@ footer.competition-footer::before {
 }
 @media (max-width: 360px) {
   :root { --space-4: 12px; --space-5: 16px; }
-  .navbar.is-scrolled { --navbar-inline-padding: var(--space-2); }
   .navbar-inner { column-gap: var(--space-1); }
   .navbar .brand { gap: var(--space-2); }
   .navbar .brand-logo { width: var(--space-6); height: auto; }
@@ -1144,6 +1176,7 @@ footer.competition-footer::before {
 
 /* 桌面端增强 */
 @media (min-width: 1280px) {
+  :root { --navbar-float-margin: var(--space-6); }
   .navbar { --navbar-inline-padding: var(--space-7); }
   main { max-width: 1080px; }
 }
