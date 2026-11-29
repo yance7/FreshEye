@@ -16,6 +16,7 @@ const overlayFirstLink = ref<FocusTarget | null>(null)
 const lastFocused = ref<HTMLElement | null>(null)
 let previousBodyOverflow = ''
 let desktopQuery: MediaQueryList | null = null
+let scrollFrame: number | null = null
 
 function focusTarget(target: FocusTarget | null): void {
   const element = target instanceof HTMLElement ? target : target?.$el
@@ -23,9 +24,17 @@ function focusTarget(target: FocusTarget | null): void {
 }
 
 /** 两个阈值避免在导航边界来回滚动时反复切换。 */
-function onScroll(): void {
+function syncScrollState(): void {
   if (window.scrollY > 64) isScrolled.value = true
   else if (window.scrollY <= 32) isScrolled.value = false
+}
+
+function scheduleScrollState(): void {
+  if (scrollFrame !== null) return
+  scrollFrame = window.requestAnimationFrame(() => {
+    scrollFrame = null
+    syncScrollState()
+  })
 }
 
 /** 打开/关闭移动端菜单 */
@@ -44,7 +53,7 @@ async function toggleMenu(open: boolean, restoreFocus = true): Promise<void> {
     document.body.style.overflow = previousBodyOverflow
     const target = restoreFocus ? (lastFocused.value ?? toggleBtn.value) : null
     lastFocused.value = null
-    target?.focus()
+    target?.focus({ preventScroll: true })
   }
 }
 
@@ -90,15 +99,18 @@ function onOverlayKeydown(e: KeyboardEvent): void {
 }
 
 onMounted(() => {
-  window.addEventListener('scroll', onScroll, { passive: true })
-  onScroll()
+  window.addEventListener('scroll', scheduleScrollState, { passive: true })
+  window.addEventListener('pageshow', scheduleScrollState)
+  syncScrollState()
   desktopQuery = window.matchMedia('(min-width: 901px)')
   addDesktopListener()
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('scroll', scheduleScrollState)
+  window.removeEventListener('pageshow', scheduleScrollState)
+  if (scrollFrame !== null) window.cancelAnimationFrame(scrollFrame)
   removeDesktopListener()
-  document.body.style.overflow = previousBodyOverflow
+  if (menuOpen.value) document.body.style.overflow = previousBodyOverflow
 })
 </script>
 
