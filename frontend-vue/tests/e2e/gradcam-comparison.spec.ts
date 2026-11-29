@@ -223,7 +223,7 @@ test('saved comparisons reset across results and legacy or missing sources have 
   await expect(page.locator('.history-item')).toHaveCount(6)
 
   const openRecord = async (index: number) => {
-    await page.locator('.history-item').nth(index).click()
+    await page.locator('.history-open').nth(index).click()
     await page.getByRole('tab', { name: 'AI Vision' }).click()
   }
   await openRecord(0)
@@ -270,7 +270,7 @@ test('the frame stays put while the heatmap is loading', async ({ page }) => {
     await route.fulfill({ contentType: 'image/png', body: Buffer.from(heatmap.split(',')[1], 'base64') })
   })
   await page.reload()
-  await page.locator('.history-item').click()
+  await page.locator('.history-open').click()
   await page.getByRole('tab', { name: 'AI Vision' }).click()
   await expect(page.getByText('Loading comparison images…')).toBeVisible()
   const square = page.locator('.compare-frame')

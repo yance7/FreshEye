@@ -231,7 +231,7 @@ test('completes the mocked analysis workflow and protects interaction state', as
   const historyItem = page.locator('.history-item').first()
   await expect(historyItem).toBeVisible()
   await expect(historyItem).toContainText('本次无法可靠分级')
-  await historyItem.click()
+  await historyItem.locator('.history-open').click()
   await expect(page.locator('.freshness-card')).toContainText('本次无法可靠分级')
   const reportPopup = page.waitForEvent('popup')
   await page.getByRole('button', { name: '导出 PDF 报告' }).click()

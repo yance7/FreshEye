@@ -127,6 +127,8 @@ const zh = {
       filter_low: '不新鲜',
       filter_fav: '收藏',
       clear: '清空全部',
+      delete_record: '删除此条记录',
+      deleted: '已删除此条历史记录。',
       empty: '暂无历史记录',
       storage_failed: '无法将历史更改保存到浏览器存储；重载后未保存的更改可能丢失或旧记录重新出现。请检查可用空间后重试。'
     },

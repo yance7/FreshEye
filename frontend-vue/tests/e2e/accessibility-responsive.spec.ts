@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 const viewports = [
   { width: 320, height: 568 },
   { width: 360, height: 800 },
+  { width: 375, height: 812 },
   { width: 390, height: 844 },
   { width: 430, height: 932 },
   { width: 844, height: 390 },
@@ -39,10 +40,14 @@ test('keeps the page within the viewport matrix and preserves touch target sizes
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
 
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize(viewports[0]!)
+  await page.goto('/')
+  await expect(page.getByTestId('guide-dismiss')).toBeVisible()
+  await dismissGuide(page)
+
   for (const viewport of viewports) {
     await page.setViewportSize(viewport)
-    await page.goto('/')
-    await dismissGuide(page)
 
     const dimensions = await page.evaluate(() => ({
       documentWidth: document.documentElement.scrollWidth,

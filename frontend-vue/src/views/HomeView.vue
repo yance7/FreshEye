@@ -104,6 +104,8 @@ const activeTab = ref<ResultTab>('overview')
 
 // ============ 历史记录 ============
 const searchQuery = ref('')
+const historySearch = ref<HTMLInputElement | null>(null)
+let historySearchFrame = 0
 const filterType = ref<'all' | 'high' | 'mid' | 'low' | 'fav'>('all')
 const historyRefreshKey = ref(0)
 let historyTimer: number | null = null
@@ -209,7 +211,8 @@ function validateFile(file: File): boolean {
     toast.error(t('home.errors.format'))
     return false
   }
-  if (!ACCEPT_TYPES.includes(type)) {
+  const hasSupportedExtension = !type && /\.(?:jpe?g|png|webp)$/i.test(file.name)
+  if (!ACCEPT_TYPES.includes(type) && !hasSupportedExtension) {
     toast.error(t(/\.hei[cf]$/i.test(file.name) || type.includes('hei') ? 'home.errors.heic' : 'home.errors.format'))
     return false
   }
@@ -510,9 +513,8 @@ function loadHistoryRecord(rec: HistoryRecord): void {
   }
 }
 
-function onDeleteHistory(id: string, e: Event): void {
-  e.stopPropagation()
-  if (deleteHistory(id)) toast.info(t('home.history.clear'))
+function onDeleteHistory(id: string): void {
+  if (deleteHistory(id)) toast.info(t('home.history.deleted'))
   else toast.error(t('home.history.storage_failed'))
 }
 
@@ -522,9 +524,28 @@ function onClearAll(): void {
   else toast.error(t('home.history.storage_failed'))
 }
 
-function onToggleFavorite(id: string, e: Event): void {
-  e.stopPropagation()
+function onToggleFavorite(id: string): void {
   if (!toggleFavorite(id)) toast.error(t('home.history.storage_failed'))
+}
+
+function keepHistorySearchVisible(): void {
+  const search = historySearch.value
+  if (!search || search !== document.activeElement || window.innerWidth > 640) return
+  cancelAnimationFrame(historySearchFrame)
+  historySearchFrame = requestAnimationFrame(() => {
+    if (search !== document.activeElement) return
+    const viewport = window.visualViewport
+    const viewportTop = viewport?.offsetTop ?? 0
+    const headerBottom = document.querySelector('.navbar')?.getBoundingClientRect().bottom ?? 0
+    const visibleTop = Math.max(viewportTop, headerBottom)
+    const visibleBottom = viewportTop + (viewport?.height ?? window.innerHeight)
+    const bounds = search.getBoundingClientRect()
+    if (bounds.bottom > visibleBottom) {
+      window.scrollBy({ top: Math.ceil(bounds.bottom - visibleBottom), behavior: 'instant' })
+    } else if (bounds.top < visibleTop) {
+      window.scrollBy({ top: Math.floor(bounds.top - visibleTop), behavior: 'instant' })
+    }
+  })
 }
 
 // ============ Tab 键盘导航 ============
@@ -853,6 +874,8 @@ watch(allowDecorativeMotion, (allowed) => {
 })
 
 onMounted(() => {
+  const resizeTarget = window.visualViewport ?? window
+  resizeTarget.addEventListener('resize', keepHistorySearchVisible, { passive: true })
   initHistory()
   // 静默 API 健康检查（预热 HF Spaces）
   void refreshReadiness()
@@ -875,6 +898,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   readinessLifetime.abort()
+  const resizeTarget = window.visualViewport ?? window
+  resizeTarget.removeEventListener('resize', keepHistorySearchVisible)
+  cancelAnimationFrame(historySearchFrame)
   fileGeneration += 1
   cancelAnalysis()
   syncMouseTracking(false)
@@ -1277,10 +1303,13 @@ function closeLowConfidenceModal(): void {
     </div>
     <div class="history-controls">
       <input
+        ref="historySearch"
         v-model="searchQuery"
         class="history-search"
         type="search"
+        :aria-label="t('home.history.search')"
         :placeholder="t('home.history.search')"
+        @focus="keepHistorySearchVisible"
       />
       <div class="select-field">
         <select v-model="filterType" class="select-field__native" :aria-label="t('home.history.title')">
@@ -1298,39 +1327,34 @@ function closeLowConfidenceModal(): void {
       {{ t('home.history.empty') }}
     </div>
     <ul v-else class="history-list">
-      <li
-        v-for="rec in filteredHistory"
-        :key="rec.id"
-        class="history-item"
-        role="button"
-        tabindex="0"
-        @click="loadHistoryRecord(rec)"
-        @keydown.enter.prevent="loadHistoryRecord(rec)"
-      >
-        <img v-if="rec.data" :src="rec.data" class="history-thumb" alt="" loading="lazy" />
-        <span v-else class="history-thumb history-thumb-empty" aria-hidden="true">—</span>
-        <div class="history-info">
-          <span class="history-level" :style="{ color: rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? 'var(--muted)' : freshnessMeta(rec.prediction?.freshness_level).color }">
-            {{ rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? t('home.result.unreliable') : freshnessMeta(rec.prediction?.freshness_level).label }}
+      <li v-for="rec in filteredHistory" :key="rec.id" class="history-item">
+        <button class="history-open" type="button" @click="loadHistoryRecord(rec)">
+          <img v-if="rec.data" :src="rec.data" class="history-thumb" alt="" loading="lazy" />
+          <span v-else class="history-thumb history-thumb-empty" aria-hidden="true">—</span>
+          <span class="history-info">
+            <span class="history-level" :style="{ color: rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? 'var(--muted)' : freshnessMeta(rec.prediction?.freshness_level).color }">
+              {{ rec.prediction && confidenceLevel(rec.prediction.confidence_score) === 'low' ? t('home.result.unreliable') : freshnessMeta(rec.prediction?.freshness_level).label }}
+            </span>
+            <span class="history-conf">
+              {{ rec.prediction ? ((rec.prediction.confidence_score ?? 0) * 100).toFixed(0) + '%' : '-' }}
+            </span>
+            <span class="history-time">{{ relativeTime(rec.timestamp) }}</span>
           </span>
-          <span class="history-conf">
-            {{ rec.prediction ? ((rec.prediction.confidence_score ?? 0) * 100).toFixed(0) + '%' : '-' }}
-          </span>
-          <span class="history-time">{{ relativeTime(rec.timestamp) }}</span>
-        </div>
+        </button>
         <div class="history-actions">
           <button
             class="icon-btn"
             type="button"
             :class="{ active: rec.favorite }"
             :aria-label="t('home.history.filter_fav')"
-            @click="onToggleFavorite(rec.id, $event)"
+            :aria-pressed="Boolean(rec.favorite)"
+            @click="onToggleFavorite(rec.id)"
           >{{ rec.favorite ? '★' : '☆' }}</button>
           <button
             class="icon-btn del"
             type="button"
-            :aria-label="t('home.history.clear')"
-            @click="onDeleteHistory(rec.id, $event)"
+            :aria-label="t('home.history.delete_record')"
+            @click="onDeleteHistory(rec.id)"
           >✕</button>
         </div>
       </li>
@@ -1756,7 +1780,8 @@ function closeLowConfidenceModal(): void {
   display: flex; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap;
 }
 .history-search {
-  flex: 1; min-width: 180px; padding: 10px 14px;
+  flex: 1; min-width: min(180px, 100%); min-height: 44px; padding: 10px 14px;
+  scroll-margin-block: var(--navbar-anchor-offset, calc(var(--navbar-h) + var(--space-5))) var(--space-3);
   border-radius: var(--radius-md); background: var(--card);
   border: 1px solid var(--border); color: var(--foam); font-size: 14px;
   font-family: inherit;
@@ -1764,14 +1789,20 @@ function closeLowConfidenceModal(): void {
 }
 .history-search:focus { outline: none; border-color: var(--aqua); }
 .history-search::placeholder { color: var(--muted); }
+@media (max-width: 640px) {
+  .history-search { font-size: 16px; }
+}
 .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .history-item {
   display: flex; align-items: center; gap: var(--space-3); padding: 10px 14px;
   border-radius: var(--radius-md); background: var(--card); border: 1px solid var(--border);
-  cursor: pointer; transition: border-color var(--transition), background var(--transition), transform var(--transition);
+  transition: border-color var(--transition), background var(--transition), transform var(--transition);
 }
-.history-item:hover { border-color: var(--border-hover); background: var(--card-hover); }
-.history-item:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+.history-item:hover, .history-item:focus-within { border-color: var(--border-hover); background: var(--card-hover); }
+.history-open {
+  display: flex; align-items: center; gap: var(--space-3); flex: 1; min-width: 0; min-height: 44px;
+  padding: 0; text-align: start; overflow-wrap: anywhere;
+}
 .history-thumb {
   width: 48px; height: 48px; border-radius: var(--radius-sm); object-fit: cover;
   flex-shrink: 0; border: 1px solid var(--border);

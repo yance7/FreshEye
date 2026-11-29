@@ -127,6 +127,8 @@ const en = {
       filter_low: 'Not Fresh',
       filter_fav: 'Favorites',
       clear: 'Clear All',
+      delete_record: 'Delete this result',
+      deleted: 'Result removed from history.',
       empty: 'No history',
       storage_failed: 'Could not save this history change to browser storage. Unsaved changes may be lost or older records may return after reload. Check available storage and try again.'
     },

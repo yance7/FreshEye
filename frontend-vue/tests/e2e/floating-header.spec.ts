@@ -119,13 +119,17 @@ test('mobile floating menu remains above the page and returns focus after Escape
 test('native anchor and browser Back clear the header while restoring route scroll', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/about.html')
+  await page.evaluate(() => document.fonts.ready)
   await page.locator('.evidence-card-link[href="#model-card"]').click()
   await expect(page).toHaveURL(/#model-card$/)
   const header = page.locator('.navbar')
   const modelCard = page.locator('#model-card')
   await expect(header).toHaveClass(/is-scrolled/)
-  const anchoredY = await modelCard.evaluate(node => node.getBoundingClientRect().top)
-  expect(anchoredY).toBeGreaterThanOrEqual(92)
+  await expect.poll(() => modelCard.locator('h2').evaluate(node => {
+    const heading = node.getBoundingClientRect()
+    return heading.top - document.querySelector('.navbar')!.getBoundingClientRect().bottom
+  })).toBeGreaterThanOrEqual(8)
+  await expect(modelCard.locator('h2')).toBeInViewport()
   const anchorScroll = await page.evaluate(() => window.scrollY)
 
   await header.locator('a[href="/guide.html"]').click()
