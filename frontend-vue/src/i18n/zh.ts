@@ -179,7 +179,7 @@ const zh = {
       button: '我知道了', close: '关闭提示'
     },
     scan: { connecting: '正在连接 AI 服务', starting: '服务已连接，准备分析', analyzing: '正在分析鱼眼特征', heatmap: '正在生成热力图', done: '分析完成', waiting: '正在等待服务返回分析结果，首次唤醒可能较慢', waking: '正在尝试唤醒云端推理服务…' },
-    status: { checking: '正在检查模型状态', online: 'AI 服务在线', offline: 'AI 服务暂时离线', waking: '云端推理服务正在启动。', unreachable: '暂时无法联系推理服务，仍可尝试分析。', model_on_demand: '所选模型在首次使用时加载。', model_loading: '所选模型正在加载。', model_ready: '所选模型已就绪。', model_unavailable: '所选模型当前不可用，可切换模型或稍后重试。', model_unknown: '所选模型状态未知，仍可尝试分析。', refresh: '刷新状态' },
+    status: { checking: '正在检查模型状态', online: 'AI 服务在线', offline: 'AI 服务暂时离线', waking: '云端推理服务正在启动。', unreachable: '暂时无法联系推理服务，仍可尝试分析。', model_on_demand: '所选模型在首次使用时加载。', model_loading: '所选模型正在加载。', model_ready: '模型已就绪', model_unavailable: '所选模型当前不可用，可切换模型或稍后重试。', model_unknown: '所选模型状态未知，仍可尝试分析。', refresh: '刷新状态', refreshing: '正在刷新…' },
     rel_time: { now: '刚刚', min_ago: '分钟前', hr_ago: '小时前', day_ago: '天前' },
     detail: {
       appearance_items: {

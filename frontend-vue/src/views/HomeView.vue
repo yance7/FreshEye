@@ -13,6 +13,7 @@ import { blobToDataUrl, MAX_IMAGE_FILE_BYTES, prepareImageAssets, type ImageQual
 import { confidenceLevel } from '@/utils/prediction'
 import { useMotionPreference } from '@/composables/useMotionPreference'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
+import ModelStatusCard from '@/components/ModelStatusCard.vue'
 
 const CameraCaptureDialog = defineAsyncComponent(() => import('@/components/CameraCaptureDialog.vue'))
 
@@ -1118,7 +1119,13 @@ function closeLowConfidenceModal(): void {
       <h2 id="upload-title" class="section-title">{{ t('home.upload.title') }}</h2>
       <span class="section-hint">{{ t('home.upload.section_hint') }}</span>
     </div>
-    <p data-testid="model-readiness" role="status">{{ modelReadinessLabel }} <button type="button" :disabled="readinessBusy" @click="refreshReadiness">{{ t('home.status.refresh') }}</button></p>
+    <ModelStatusCard
+      :state="modelReadinessState"
+      :label="modelReadinessLabel"
+      :model="modelDisplayName(modelVersion)"
+      :busy="readinessBusy"
+      @refresh="refreshReadiness"
+    />
 
     <details class="advanced-settings">
       <summary><span>{{ t('home.model.advanced') }}</span> <span class="advanced-settings-hint">{{ t('home.model.advanced_hint') }}</span></summary>
