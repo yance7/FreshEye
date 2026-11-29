@@ -37,7 +37,8 @@ test('About starts its reading content with a left-aligned bilingual Overview an
       await page.locator('.navbar .lang-switch').click()
     }
     await expect(title).toHaveText('概览')
-    await page.locator('.about-toc summary').click()
+    const directoryToggle = page.locator('.about-toc-toggle')
+    if (await directoryToggle.isVisible()) await directoryToggle.click()
     await expect(page.locator('.about-toc a[href="#evidence-card"]')).toHaveText('概览')
     const card = overview.locator('.evidence-card')
     expect(Math.abs((await title.boundingBox())!.x - (await card.boundingBox())!.x)).toBeLessThanOrEqual(1)
