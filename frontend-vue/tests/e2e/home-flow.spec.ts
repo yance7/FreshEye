@@ -10,7 +10,7 @@ type Fixture = {
 
 const samplePath = resolve(process.cwd(), 'public/assets/samples/fresh.webp')
 
-function responseFor(fixture: Fixture): object {
+function responseFor(fixture: Fixture, model = 'v2'): object {
   return {
     prediction: {
       freshness_level: fixture.freshness_level,
@@ -22,7 +22,7 @@ function responseFor(fixture: Fixture): object {
           ? { 0: 0.12, 1: fixture.confidence_score, 2: 0.08 }
           : { 0: 0.08, 1: 0.32, 2: fixture.confidence_score },
       description: fixture.description ?? 'Deterministic browser fixture',
-      model_version: 'v2',
+      model_version: model,
       timestamp: '2026-08-20T12:34:56.000Z'
     },
     heatmap_image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAJUlEQVR4nGMUWbCAgYFBTu4NAwMDEwMSYPywypyBgeHNdH50GQC+SgXm21VQBAAAAABJRU5ErkJggg=='
@@ -37,11 +37,12 @@ async function mockApi(page: Page, fixture: Fixture): Promise<string[]> {
     body: JSON.stringify({ status: 'ok' })
   }))
   await page.route('**/predict_with_gradcam**', (route) => {
-    models.push(new URL(route.request().url()).searchParams.get('model_version') ?? '')
+    const model = new URL(route.request().url()).searchParams.get('model_version') ?? ''
+    models.push(model)
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(responseFor(fixture))
+      body: JSON.stringify(responseFor(fixture, model))
     })
   })
   return models
@@ -219,16 +220,13 @@ test('completes the mocked analysis workflow and protects interaction state', as
   await page.getByTestId('low-confidence-view').click()
   await expect(page.locator('[role="dialog"]')).toHaveCount(0)
 
-  await page.getByRole('tab', { name: 'AI视觉分析' }).click()
+  await page.getByRole('tab', { name: 'AI 视觉分析' }).click()
   await expect(page.locator('.compare-slider')).toBeVisible()
   await page.locator('.compare-slider').press('ArrowLeft')
   await expect(page.locator('.compare-slider')).toHaveAttribute('aria-valuenow', '45')
 
-  await page.getByRole('tab', { name: '详细报告' }).click()
-  const detail = page.locator('#detail-toggle-appearance')
-  await expect(detail).toHaveAttribute('aria-expanded', 'true')
-  await detail.click()
-  await expect(detail).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('tab', { name: '推理记录' }).click()
+  await expect(page.getByRole('tabpanel', { name: '推理记录' })).toContainText('FishFreshNetV1')
 
   const historyItem = page.locator('.history-item').first()
   await expect(historyItem).toBeVisible()

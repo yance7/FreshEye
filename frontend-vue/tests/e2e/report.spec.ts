@@ -44,7 +44,6 @@ async function analyze(page: Page): Promise<void> {
   await expect(page.locator('#preview-card')).toBeVisible()
   await page.locator('.preview-actions .btn').first().click()
   await expect(page.locator('#result-section')).toBeVisible()
-  await expect(page.locator('.result-provenance')).toContainText('fixture-revision')
 }
 
 async function exportReport(page: Page): Promise<import('@playwright/test').Page> {
@@ -62,13 +61,12 @@ test('exports a self-contained Chinese and English single-page report', async ({
   await dismissGuide(page)
   await analyze(page)
 
-  await page.getByRole('tab', { name: 'AI视觉分析' }).click()
+  await page.getByRole('tab', { name: 'AI 视觉分析' }).click()
   await expect(page.getByRole('heading', { name: '热力图怎么看' })).toBeVisible()
   await expect(page.locator('.compare-wrap')).toContainText('暖色区域对本次分类的相对贡献更大。')
   await expect(page.locator('.compare-wrap .vision-explain')).toHaveCount(1)
-  await page.getByRole('tab', { name: '详细报告' }).click()
-  await page.locator('#detail-toggle-standard').click()
-  await expect(page.locator('#result-section')).toContainText('该等级的典型鱼眼外观。')
+  await page.getByRole('tab', { name: '推理记录' }).click()
+  await expect(page.getByRole('tabpanel', { name: '推理记录' })).toContainText('fixture-revision')
 
   const reportChunks = () => page.evaluate(() => performance.getEntriesByType('resource')
     .map((entry) => new URL(entry.name).pathname)
@@ -99,8 +97,8 @@ test('exports a self-contained Chinese and English single-page report', async ({
   await page.getByRole('tab', { name: 'AI Vision' }).click()
   await expect(page.getByRole('heading', { name: 'Reading the heatmap' })).toBeVisible()
   await expect(page.locator('.compare-wrap')).toContainText('Warmer colors indicate a greater relative contribution to this classification.')
-  await page.getByRole('tab', { name: 'Detail Report' }).click()
-  await expect(page.locator('#result-section')).toContainText('Typical appearance for this visual grade.')
+  await page.getByRole('tab', { name: 'Inference Details' }).click()
+  await expect(page.getByRole('tabpanel', { name: 'Inference Details' })).toContainText('fixture-revision')
   const enPopup = await exportReport(page)
   const enRemoteRequests: string[] = []
   enPopup.on('request', (request) => { if (/^https?:/i.test(request.url())) enRemoteRequests.push(request.url()) })
@@ -142,7 +140,8 @@ test('exports a historical thumbnail and leaves missing legacy image and provena
   await page.locator('.history-item').click()
   await expect(page.locator('#result-section')).toBeVisible()
   await expect(page.locator('.result-photo-empty')).toContainText('No image available')
-  await expect(page.locator('.result-meta')).toContainText('Unknown')
+  await page.getByRole('tab', { name: 'Inference Details' }).click()
+  await expect(page.getByRole('tabpanel', { name: 'Inference Details' })).toContainText('Not recorded')
 
   const popup = await exportReport(page)
   await expect(popup.locator('.pdf-page')).toContainText('History thumbnail')

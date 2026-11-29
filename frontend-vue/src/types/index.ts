@@ -48,7 +48,7 @@ export interface HistoryRecord {
   /** 缩略图 data URL */
   data: string
   /** 分析耗时（毫秒） */
-  duration: number
+  duration?: number
   /** 记录创建时间戳（ISO 字符串） */
   timestamp: string
   /** 是否收藏 */

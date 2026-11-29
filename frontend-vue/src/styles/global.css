@@ -877,19 +877,6 @@ section { margin-bottom: var(--space-7); }
   font-weight: 650;
   line-height: 1.4;
 }
-.advice-index {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  place-items: center;
-  border: 1px solid rgba(39, 208, 196, .24);
-  border-radius: 9px;
-  background: rgba(39, 208, 196, .08);
-  color: var(--aqua);
-  font-size: 10.5px;
-  font-weight: 750;
-}
 .accordion-chevron {
   width: 8px;
   height: 8px;
@@ -928,22 +915,6 @@ section { margin-bottom: var(--space-7); }
 .accordion.is-open .accordion-inner {
   padding: 2px 18px 18px 20px;
 }
-.sec-desc {
-  margin: 0 0 var(--space-2);
-  color: var(--foam);
-  font-size: 13.5px;
-  line-height: 1.7;
-}
-.sec-items,
-.advice-items {
-  margin: var(--space-2) 0 0;
-  padding-left: 18px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.75;
-}
-.sec-items li,
-.advice-items li { margin-bottom: 3px; }
 
 /* ============ 页脚 ============ */
 footer.competition-footer {

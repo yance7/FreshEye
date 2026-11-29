@@ -172,19 +172,15 @@ test('sample selection keeps one detection workspace and bilingual copy stays na
   assert.doesNotMatch(zh, /三步get鲜眸/);
 });
 
-test('collapsible panels use semantic resilient controls without fixed height caps', () => {
-  const home = file('src/views/HomeView.vue');
+test('guide collapsible panels use semantic resilient controls without fixed height caps', () => {
   const guide = file('src/views/GuideView.vue');
   const global = file('src/styles/global.css');
-  const combined = `${home}\n${guide}`;
-  assert.match(combined, /<button[^>]+class="accordion-head"/);
-  assert.match(combined, /aria-controls=/);
-  assert.match(combined, /aria-hidden=/);
+  assert.match(guide, /<button[^>]+class="accordion-head"/);
+  assert.match(guide, /aria-controls=/);
+  assert.match(guide, /aria-hidden=/);
   assert.match(global, /grid-template-rows/);
   assert.match(global, /visibility:\s*hidden/);
-  assert.doesNotMatch(home, /max-height:\s*500px/);
   assert.doesNotMatch(guide, /max-height:\s*400px/);
-  assert.match(home, /v-if="a\.desc"/);
 });
 
 test('visual system keeps shared motion, radius, and language switch styles', () => {

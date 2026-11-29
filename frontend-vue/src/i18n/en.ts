@@ -47,14 +47,12 @@ const en = {
     },
     model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: 'Model version', advanced: 'Advanced settings', advanced_hint: 'V2 is the default', note: 'Original results: V1/V2 scored 98.88%/99.29% on MFED and 81.78%/81.18% on FFE. MFED used image-level splits; independence by fish remains unverified.' },
     result: {
-      tabs: { overview: 'Overview', vision: 'AI Vision', detail: 'Detail Report', advice: 'Advice' },
+      tabs: { overview: 'Overview', vision: 'AI Vision', inference: 'Inference Details' },
       confidence: 'Confidence',
       unreliable: 'This image cannot be reliably graded',
       score_rule: 'Display bands are temporarily set below 60%, 60% to below 80%, and 80% or above; they are not calibrated reliability or safety thresholds.',
       generic_safety: 'A photo and model score cannot determine food safety. Consult your local food-safety authority for handling guidance.',
-      model: 'Model',
       duration: 'Duration',
-      time: 'Time',
       freshness: 'Freshness Level',
       high: 'Highly Fresh',
       mid: 'Fresh',
@@ -65,11 +63,7 @@ const en = {
       appearance: 'Class reference template',
       trend: 'Reference sample comparison',
       standard: 'Standard Reference',
-      storage: 'Storage',
-      consumption: 'Consumption',
-      processing: 'Processing',
       safety: 'Safety',
-      best: 'Best Practice',
       analyzing: 'Analyzing',
       report_title: 'Analysis Report',
       compare_title: 'Grad-CAM Heatmap',
@@ -85,7 +79,7 @@ const en = {
       compare_unaligned: 'The images cannot be aligned. Showing the heatmap.',
       result_kicker: 'Visual freshness', result_action_label: 'What to do next',
       result_action: 'Combine this visual reference with the fish gills, odor, and flesh. Do not use it alone to decide food safety.',
-      show_details: 'View visual evidence', show_advice: 'View actions', confidence_model_score: 'Model score',
+      show_details: 'View visual evidence', confidence_model_score: 'Model score',
       warning_mid: 'Model confidence is moderate. Retake the photo in good light and consider the gills, odor, and flesh too.',
       warning_low: 'Confidence in this grade is low. Retake the photo facing the fish eye in even light.',
       close_warning: 'Dismiss warning'
@@ -136,7 +130,6 @@ const en = {
       storage_failed: 'Could not save this history change to browser storage. Unsaved changes may be lost or older records may return after reload. Check available storage and try again.'
     },
     provenance: {
-      details_title: 'Request and model provenance',
       unknown: 'Unknown',
       current_image: 'Current input image',
       history_image: 'History thumbnail',
@@ -148,6 +141,14 @@ const en = {
       cache_miss: 'miss',
       service_revision: 'Declared service revision',
       weights_revision: 'Weight SHA-256'
+    },
+    inference: {
+      not_recorded: 'Not recorded',
+      request_time: 'Request time',
+      timezone_unknown: 'Time zone unknown',
+      copy: 'Copy',
+      copied: 'Full value copied',
+      copy_failed: 'Could not copy. Select the full value and copy it manually.'
     },
     confidence_warn: {
       high: 'Higher model score; for reference only',
@@ -191,17 +192,13 @@ const en = {
         lens: 'Lens Transparency',
         tissue: 'Surrounding Tissue'
       },
-      appearance_high: 'Pupil bright and clear, cornea transparent and glossy, lens translucent, surrounding tissue plump and elastic.',
-      appearance_mid: 'Cornea slightly cloudy, pupil still discernible, gloss reduced, tissue elasticity decreased.',
-      appearance_low: 'Cornea severely cloudy/white, pupil blurred, tissue soft and sunken, possible blood streaks.',
       trend_current: 'Current',
       trend_confidence: 'Confidence',
       trend_note: 'Compare this result with the study’s visual reference grades.',
       standard_high: 'High: Clear & bright',
       standard_mid: 'Fresh: Slightly cloudy',
       standard_low: 'Not fresh: Cloudy & white',
-      standard_ref: 'Class reference template, not a standards-compliance decision',
-      standard_desc: 'Grading per seafood sensory freshness standard, combined with AI model trained on FishFreshNet dataset.'
+      standard_ref: 'Class reference template, not a standards-compliance decision'
     },
     pdf: {
       title: 'FreshEye Report',
@@ -265,7 +262,7 @@ const en = {
     steps: [
       { num: '1', title: 'Upload Fish Eye Photo', text: 'Click to upload, drag-and-drop, or paste from clipboard. Mobile devices can use the camera directly. JPG/PNG/WebP, max 25MB.' },
       { num: '2', title: 'AI Instant Analysis', text: 'AI analyzes fish eye features and classifies into Highly Fresh / Fresh / Not Fresh, with an explainable Grad-CAM heatmap.' },
-      { num: '3', title: 'View Analysis Report', text: '4-Tab report: Overview (freshness level + confidence), AI Vision (heatmap comparison), Detail Report, and Advice.' }
+      { num: '3', title: 'View Analysis Report', text: 'Check the freshness grade and confidence in Overview, compare the heatmap in AI Vision, and see the request information in Inference Details.' }
     ],
     faqs: [
       { q: 'What image formats are supported?', a: 'JPG, PNG, and WebP are supported. Max 25MB per image. Original resolution is recommended to preserve fish eye details.' },
@@ -535,7 +532,7 @@ const en = {
       { icon: '◌', title: 'The idea', text: 'A real market experience led to the insight that fish eyes are an important visual signal of freshness.' },
       { icon: '◎', title: 'Independent research', text: 'Designed EfficientNet-B0 + CBAM, built the MFED dataset, and labeled it against GB 2733-2015.' },
       { icon: '◈', title: 'Backend', text: 'Deployed FastAPI + PyTorch inference on Hugging Face Spaces with V1/V2 and Grad-CAM support.' },
-      { icon: '✦', title: 'Frontend iteration', text: 'Built the deep-sea visual theme, four-tab report, mobile adaptation, and PWA offline cache.' },
+      { icon: '✦', title: 'Frontend iteration', text: 'Built the deep-sea visual theme, analysis reports, mobile adaptation, and PWA offline cache.' },
       { icon: '⌁', title: 'Product polish', text: 'Evolved from a working demo into a product with history, low-confidence guidance, and explainable reports.' }
     ],
     social_title: 'Social Value',

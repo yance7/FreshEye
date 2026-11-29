@@ -170,7 +170,7 @@ test.describe('touch comparison', () => {
     await openHome(page)
     await analyze(page, await landmarkImage(page, 650, 340), await landmarkImage(page, 224, 224, true))
     const slider = page.getByRole('slider', { name: 'Heatmap visibility' })
-    await slider.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await slider.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const box = (await slider.boundingBox())!
     const point = (x: number, y: number) => ({ x: Math.round(box.x + box.width * x), y: Math.round(box.y + box.height * y) })
     const tap = point(0.25, 0.5)
@@ -193,7 +193,7 @@ test.describe('touch comparison', () => {
     await expect(slider).toHaveAttribute('aria-valuenow', '78')
 
     await page.setViewportSize({ width: 320, height: 700 })
-    await slider.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await slider.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const resized = (await slider.boundingBox())!
     await page.touchscreen.tap(Math.round(resized.x + resized.width * 0.6), Math.round(resized.y + resized.height * 0.5))
     await expect(slider).toHaveAttribute('aria-valuenow', '60')

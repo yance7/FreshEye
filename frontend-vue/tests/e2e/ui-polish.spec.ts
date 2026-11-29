@@ -33,37 +33,11 @@ async function prepareAnalysis(page: Page, options: { withoutHeatmap?: boolean }
   await expect(page.locator('#preview-card')).toBeVisible()
   await page.locator('.preview-actions .btn').first().click()
   await expect(page.locator('#result-section')).toBeVisible()
-  await page.getByRole('tab', { name: '详细报告' }).click()
 }
-
-test('accordion panels hide collapsed content and keep one report item open', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await prepareAnalysis(page)
-
-  const firstToggle = page.locator('#detail-toggle-appearance')
-  const secondToggle = page.locator('#detail-toggle-trend')
-  const closedPanel = page.locator('#detail-panel-trend')
-
-  await expect(firstToggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(secondToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(closedPanel).toHaveAttribute('aria-hidden', 'true')
-  await expect.poll(() => closedPanel.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(2)
-  await expect(closedPanel).toHaveCSS('visibility', 'hidden')
-
-  await secondToggle.click()
-  await expect(firstToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(secondToggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(closedPanel).toHaveAttribute('aria-hidden', 'false')
-  await expect.poll(() => closedPanel.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(20)
-
-  await secondToggle.click()
-  await expect(secondToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect.poll(() => closedPanel.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(2)
-})
 
 test('Grad-CAM comparison uses two compact columns on desktop and stacks on phones', async ({ page }) => {
   await prepareAnalysis(page)
-  await page.getByRole('tab', { name: 'AI视觉分析' }).click()
+  await page.getByRole('tab', { name: 'AI 视觉分析' }).click()
 
   const card = page.getByRole('region', { name: 'Grad-CAM 热力图' })
   const frame = page.getByRole('slider', { name: '热力图显示比例' })
@@ -88,7 +62,7 @@ test('Grad-CAM comparison uses two compact columns on desktop and stacks on phon
 
 test('an unavailable heatmap still shows the result original', async ({ page }) => {
   await prepareAnalysis(page, { withoutHeatmap: true })
-  await page.getByRole('tab', { name: 'AI视觉分析' }).click()
+  await page.getByRole('tab', { name: 'AI 视觉分析' }).click()
 
   await expect(page.getByText('暂无热力图数据')).toBeVisible()
   await expect(page.getByRole('img', { name: '原图', exact: true })).toBeVisible()
