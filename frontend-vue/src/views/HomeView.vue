@@ -16,6 +16,8 @@ import AccessibleDialog from '@/components/AccessibleDialog.vue'
 import ModelStatusCard from '@/components/ModelStatusCard.vue'
 import GradCamComparisonCard from '@/components/GradCamComparisonCard.vue'
 import InferenceDetails from '@/components/InferenceDetails.vue'
+import PhotoCaptureExample from '@/components/PhotoCaptureExample.vue'
+import { photoExampleHash, type PhotoExampleState } from '@/utils/photoExample'
 import type { PdfReportInput } from '@/utils/pdfReport'
 
 const CameraCaptureDialog = defineAsyncComponent(() => import('@/components/CameraCaptureDialog.vue'))
@@ -61,6 +63,8 @@ const uploadFile = ref<File | null>(null)
 const thumbnailDataUrl = ref<string>('')
 const imageDimensions = ref<{ width: number; height: number } | null>(null)
 const qualityWarnings = ref<ImageQualityWarning[]>([])
+const photoExampleMode = ref<PhotoExampleState | null>(null)
+const qualityExampleModes: Partial<Record<ImageQualityWarning, PhotoExampleState>> = { blurry: 'blur', bright: 'glare' }
 const dragging = ref(false)
 const sampleLoading = ref(false)
 const preparingFile = ref(false)
@@ -333,6 +337,7 @@ function onDrop(e: DragEvent): void {
 }
 
 function onPaste(e: ClipboardEvent): void {
+  if (photoExampleMode.value !== null) return
   const target = e.target as HTMLElement | null
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
   const items = e.clipboardData?.items
@@ -347,6 +352,13 @@ function onPaste(e: ClipboardEvent): void {
       }
     }
   }
+}
+
+function openQualityExample(warning: ImageQualityWarning, event: MouseEvent): void {
+  const mode = qualityExampleModes[warning]
+  if (!mode) return
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+  photoExampleMode.value = mode
 }
 
 function onCameraCapture(frame: HTMLCanvasElement): void {
@@ -1051,7 +1063,7 @@ function closeLowConfidenceModal(): void {
 
   <!-- 低置信度警告弹窗 -->
   <AccessibleDialog
-    :open="showLowConfidenceModal && clearingIds === null"
+    :open="showLowConfidenceModal && clearingIds === null && photoExampleMode === null"
     :title-id="lowConfidenceDialogTitleId"
     :description-id="lowConfidenceDialogDescriptionId"
     panel-class="guide-dialog-panel"
@@ -1090,6 +1102,26 @@ function closeLowConfidenceModal(): void {
         <button class="btn alt" type="button" :disabled="clearBusy || !clearingIds?.length" @click="confirmClearHistory">{{ t('home.history.clear') }}</button>
       </div>
     </div>
+  </AccessibleDialog>
+
+  <AccessibleDialog
+    :open="photoExampleMode !== null"
+    title-id="photo-example-dialog-title"
+    panel-class="photo-example-panel"
+    @close="photoExampleMode = null"
+  >
+    <div class="photo-dialog-heading">
+      <h2 id="photo-example-dialog-title">{{ t('home.quality.example_title') }}</h2>
+      <button class="btn alt small" type="button" @click="photoExampleMode = null">{{ t('home.quality.close_example') }}</button>
+    </div>
+    <PhotoCaptureExample v-if="photoExampleMode !== null" v-model:mode="photoExampleMode" />
+    <a
+      v-if="photoExampleMode !== null"
+      class="text-link source-link photo-guide-link"
+      :href="`${baseUrl}guide.html${photoExampleHash(photoExampleMode)}`"
+      target="_blank"
+      rel="noopener noreferrer"
+    >{{ t('home.quality.guide_link') }}</a>
   </AccessibleDialog>
 
   <Teleport to="body">
@@ -1290,7 +1322,16 @@ function closeLowConfidenceModal(): void {
       <div v-if="qualityWarnings.length" data-testid="image-quality" class="quality-hints" role="status">
         <strong>{{ t('home.quality.intro') }}</strong>
         <ul>
-          <li v-for="warning in qualityWarnings" :key="warning">{{ t(`home.quality.${warning}`) }}</li>
+          <li v-for="warning in qualityWarnings" :key="warning">
+            {{ t(`home.quality.${warning}`) }}
+            <button
+              v-if="qualityExampleModes[warning]"
+              class="text-link quality-example-link"
+              type="button"
+              :aria-label="`${t('home.quality.example')} · ${t(`guide.examples.${qualityExampleModes[warning]}.label`)}`"
+              @click="openQualityExample(warning, $event)"
+            >{{ t('home.quality.example') }}</button>
+          </li>
         </ul>
       </div>
       <div class="preview-actions">
@@ -1768,6 +1809,12 @@ function closeLowConfidenceModal(): void {
   font-size: 13.5px;
 }
 .quality-hints ul { margin: var(--space-1) 0 0; padding-inline-start: var(--space-5); }
+.quality-example-link { display: block; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; }
+:global(.app-dialog-surface.photo-example-panel) { width: min(100%, 750px); }
+.photo-dialog-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+.photo-dialog-heading h2 { margin: 0; font-size: 1.25rem; }
+.photo-dialog-heading button { min-height: 44px; }
+.photo-guide-link { margin-top: var(--space-2); }
 
 /* ============ 骨架屏 ============ */
 .skeleton-grid {
