@@ -25,3 +25,27 @@ test('narrow About comparison tables are keyboard-focusable scroll regions', asy
   await page.keyboard.press('ArrowRight')
   await expect.poll(() => table.evaluate(node => node.scrollLeft)).toBeGreaterThan(0)
 })
+
+test('About starts its reading content with a left-aligned bilingual Overview and preserves the project journey', async ({ page }) => {
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 812 })
+    await page.goto('/about.html')
+    const overview = page.locator('#evidence-card')
+    const title = overview.getByRole('heading', { level: 2 })
+    const currentLanguage = await page.locator('html').getAttribute('lang')
+    if (currentLanguage === 'en') {
+      await page.locator('.navbar .lang-switch').click()
+    }
+    await expect(title).toHaveText('概览')
+    await page.locator('.about-toc summary').click()
+    await expect(page.locator('.about-toc a[href="#evidence-card"]')).toHaveText('概览')
+    const card = overview.locator('.evidence-card')
+    expect(Math.abs((await title.boundingBox())!.x - (await card.boundingBox())!.x)).toBeLessThanOrEqual(1)
+    await expect(overview.locator('a[href="#model-card"]')).toBeAttached()
+    await expect(page.locator('#journey')).toBeAttached()
+    await expect(page.locator('#trae-workflow')).toHaveCount(0)
+    await page.locator('.navbar .lang-switch').click()
+    await expect(title).toHaveText('Overview')
+    await expect(page.locator('.about-toc a[href="#evidence-card"]')).toHaveText('Overview')
+  }
+})

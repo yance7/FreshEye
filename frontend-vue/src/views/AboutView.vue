@@ -31,7 +31,6 @@ const modelCard = computed<InfoCard[]>(() => tm<InfoCard[]>('about.model_card'))
 const v1Details = computed<InfoCard[]>(() => tm<InfoCard[]>('about.v1_details'))
 const v2Details = computed<InfoCard[]>(() => tm<InfoCard[]>('about.v2_details'))
 const workflowRows = computed<WorkflowRow[]>(() => tm<WorkflowRow[]>('about.workflow_rows'))
-const traeWorkflow = computed<InfoCard[]>(() => tm<InfoCard[]>('about.trae_workflow'))
 const iterationFocus = computed<Phase[]>(() => tm<Phase[]>('about.iteration_focus'))
 const v1Technical = computed<InfoCard[]>(() => [
   { icon: '◌', title: t('about.v1_feature_scaling_title'), text: t('about.v1FeatureScaling') },
@@ -73,8 +72,7 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
   <!-- 可验证事实卡 -->
   <section id="evidence-card" class="reveal evidence-card-section">
     <div class="section-head">
-      <span class="section-kicker">{{ t('about.kicker_evidence') }}</span>
-      <h2 class="section-title">{{ t('about.evidence_title') }}</h2>
+      <h2 id="evidence-title" class="section-title">{{ t('about.evidence_title') }}</h2>
     </div>
     <div class="evidence-card glass-card">
       <div class="evidence-card-head">
@@ -84,7 +82,7 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
         </div>
         <a class="evidence-card-link" href="#model-card">{{ t('about.evidence_link') }} <span aria-hidden="true">→</span></a>
       </div>
-      <div class="evidence-stat-grid" role="list" :aria-label="t('about.evidence_title')">
+      <div class="evidence-stat-grid" role="list" aria-labelledby="evidence-title">
         <div v-for="stat in evidenceStats" :key="stat.label" class="evidence-stat" :class="{ 'evidence-stat-accent': stat.accent }" role="listitem">
           <strong>{{ stat.value }}</strong><span>{{ stat.label }}</span>
         </div>
@@ -329,22 +327,6 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
     </div>
   </section>
 
-  <!-- TRAE 协作方式 -->
-  <section id="trae-workflow" class="reveal">
-    <div class="section-head">
-      <span class="section-kicker">{{ t('about.kicker_trae') }}</span>
-      <h2 class="section-title">{{ t('about.trae_title') }}</h2>
-    </div>
-    <p class="intro-sub">{{ t('about.trae_intro') }}</p>
-    <div class="trae-workflow-grid">
-      <div v-for="card in traeWorkflow" :key="card.title" class="trae-workflow-card">
-        <span class="trae-workflow-index">{{ card.icon }}</span>
-        <h3>{{ card.title }}</h3>
-        <p>{{ card.text }}</p>
-      </div>
-    </div>
-  </section>
-
   <!-- 社会价值与迭代规划 -->
   <section id="social-value" class="reveal">
     <div class="section-head"><h2 class="section-title">{{ t('about.social_title') }}</h2></div>
@@ -389,7 +371,7 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
 .about-toc nav { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 18px 16px; }
 .about-toc a { color: var(--muted); font-size: 12.5px; text-decoration: none; }
 .about-toc a:hover { color: var(--aqua); }
-.evidence-card-section .section-head { align-items: flex-end; }
+.evidence-card-section .section-head { align-items: flex-start; justify-content: flex-start; }
 .evidence-card { border-color: rgba(39, 208, 196, 0.25); background: linear-gradient(145deg, rgba(13, 62, 78, 0.62), rgba(6, 24, 44, 0.9)); }
 .evidence-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .evidence-card-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; }
@@ -423,11 +405,6 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
 .section-subtitle { margin: var(--space-5) 0 var(--space-3); color: var(--foam); font-size: 16px; }
 .workflow-table-title { margin-top: var(--space-6); }
 .workflow-table td:first-child { color: var(--aqua); font-family: var(--font-display); }
-.trae-workflow-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
-.trae-workflow-card { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
-.trae-workflow-index { display: inline-grid; place-items: center; width: 32px; height: 24px; margin-bottom: 10px; border-radius: 6px; color: var(--ink); background: var(--aqua); font-family: var(--font-display); font-size: 11px; font-weight: 800; }
-.trae-workflow-card h3 { margin: 0 0 6px; color: var(--white); font-size: 15px; }
-.trae-workflow-card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
 
 /* 技术架构图 */
 .arch-diagram { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -614,7 +591,7 @@ const v2CompareRows = computed<CompareDetailRow[]>(() => tm<CompareDetailRow[]>(
   .evidence-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .evidence-stat:nth-child(2n) { border-right: 0; }
   .evidence-stat:nth-child(7) { grid-column: 1 / -1; }
-  .model-detail-grid, .trae-workflow-grid { grid-template-columns: 1fr; }
+  .model-detail-grid { grid-template-columns: 1fr; }
   .compare-pain { grid-template-columns: 1fr; }
   .arch-branches { flex-direction: column; }
   .model-card-grid, .iteration-grid, .model-technical-grid, .iteration-focus-grid { grid-template-columns: 1fr; }

@@ -319,13 +319,11 @@ const zh = {
     eyebrow: '关于鲜眸',
     title: '技术细节与创作历程',
     subtitle: 'FishFreshNetV1/V2 模型架构、Grad-CAM 可解释性、创作历程与社会价值。',
-    kicker_evidence: '可验证事实',
     kicker_why_eye: '为什么是鱼眼',
-    kicker_trae: 'TRAE 协作',
     snapshot_label: '鲜眸 / 项目速览',
     toc_title: '本页目录',
     toc_items: [
-      { id: 'evidence-card', label: '01 评委速览' },
+      { id: 'evidence-card', label: '概览' },
       { id: 'project-architecture', label: '02 项目架构' },
       { id: 'pain-points', label: '03 痛点与解法' },
       { id: 'why-fish-eye', label: '04 为什么选择鱼眼' },
@@ -336,7 +334,7 @@ const zh = {
       { id: 'journey', label: '09 创作历程' },
       { id: 'social-value', label: '10 社会价值' }
     ],
-    evidence_title: '先看可验证的事实',
+    evidence_title: '概览',
     evidence_heading: '一个可运行、可解释、边界清晰的视觉辅助评估工具',
     evidence_link: '查看 Model Card',
     capabilities: '已实现能力',
@@ -442,14 +440,6 @@ const zh = {
       { id: '11', node: 'rec_match', type: '前端', duty: '从预设模板匹配 5 大类处置建议' },
       { id: '12', node: 'visualization', type: '前端', duty: '渲染仪表盘、概率条、热力图与 Tab 报告' },
       { id: '13', node: 'export_log', type: '前端', duty: '导出 PDF 报告并保存 localStorage 历史记录' }
-    ],
-    trae_title: 'TRAE 如何参与 FreshEye',
-    trae_intro: 'TRAE 在这里承担的是从研究 Demo 到可运行产品之间的协同工作：拆解需求、推进开发、定位问题，再根据反馈收紧表达与体验。',
-    trae_workflow: [
-      { icon: '01', title: '需求拆解', text: '把模型能力拆成上传、推理、结果、历史记录、PDF 报告与移动端体验等用户可操作模块。' },
-      { icon: '02', title: '协同开发', text: '协助完成多页面前端、FastAPI 接入、Grad-CAM 展示与 PWA 能力。' },
-      { icon: '03', title: 'Debug', text: '围绕网络异常、Service Worker 缓存、响应式布局、图片格式与 PDF 打印等实际问题持续排查。' },
-      { icon: '04', title: '产品迭代', text: '根据测试与评审反馈调整结果层级、置信度边界、模型卡与页面文案，让能力和承诺保持一致。' }
     ],
     arch_title: '技术架构',
     pain_title: '痛点 vs 解法',
