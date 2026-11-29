@@ -155,6 +155,26 @@ describe('cloud startup recovery', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('uses the startup budget after a cold timeout and never resends a second failure', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn()
+      .mockImplementationOnce((_: RequestInfo | URL, init?: RequestInit) => new Promise<never>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+      }))
+      .mockResolvedValueOnce(health())
+      .mockResolvedValueOnce(gateway())
+    vi.stubGlobal('fetch', fetchMock)
+    const onWaking = vi.fn()
+    const result = useApi().callPredictApi(upload, 'v2', undefined, { initialReadiness: offline, onWaking })
+    const rejected = expect(result).rejects.toMatchObject({ code: 'unavailable' })
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    await vi.runAllTimersAsync()
+    await rejected
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'GET', 'POST'])
+    expect(onWaking.mock.calls).toEqual([[true], [false]])
+  })
+
   it('leaves an online timeout for manual retry', async () => {
     vi.useFakeTimers()
     const fetchMock = vi.fn((_: RequestInfo | URL, init?: RequestInit) => new Promise<never>((_, reject) => {
