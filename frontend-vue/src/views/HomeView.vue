@@ -13,6 +13,7 @@ import { blobToDataUrl, MAX_IMAGE_FILE_BYTES, prepareImageAssets, type ImageQual
 import { confidenceLevel, freshnessSearchTerms } from '@/utils/prediction'
 import { compareHistoryDateKeys, formatHistoryDate, historyDayKeys, parseHistoryDate } from '@/utils/historyDate'
 import { useMotionPreference } from '@/composables/useMotionPreference'
+import { PUPIL_LIMIT, useEyeTilt } from '@/composables/useEyeTilt'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
 import AppBrandIcon from '@/components/AppBrandIcon.vue'
 import ModelStatusCard from '@/components/ModelStatusCard.vue'
@@ -30,8 +31,7 @@ const { toast } = useToast()
 const { history, storageError, legacyCleanupFailed, initHistory, refreshStoredHistory, addHistoryRecord, deleteHistory,
   restoreHistoryRecord, clearAllHistory, toggleFavorite } = useHistory()
 const { checkModelReadiness, callPredictApi } = useApi()
-const { canHover, coarsePointer, allowDecorativeMotion, reduceMotion } = useMotionPreference()
-const shouldTrackMouse = computed(() => canHover.value && !coarsePointer.value && allowDecorativeMotion.value)
+const { canHover, coarsePointer, allowDecorativeMotion, pageVisible, reduceMotion } = useMotionPreference()
 
 // ============ 模型版本（持久化） ============
 const modelVersion = ref<'v1' | 'v2'>('v2')
@@ -197,6 +197,19 @@ const pupilX = ref(0)
 const pupilY = ref(0)
 const heroEyeWrap = ref<HTMLElement | null>(null)
 const startAssessmentLink = ref<HTMLAnchorElement | null>(null)
+const {
+  canEnable: tiltAvailable, inView: eyeInView, engaged: tiltEngaged,
+  pending: tiltPending, failed: tiltFailed, toggle: toggleEyeTilt
+} = useEyeTilt(heroEyeWrap, { coarsePointer, pageVisible, reduceMotion }, ({ x, y }) => {
+  pupilX.value = x
+  pupilY.value = y
+})
+const allowEyeIdle = computed(() => allowDecorativeMotion.value && eyeInView.value && !tiltEngaged.value)
+const shouldTrackMouse = computed(() => canHover.value && !coarsePointer.value && allowEyeIdle.value)
+const tiltButtonLabel = computed(() => {
+  if (tiltPending.value) return t('home.tilt.cancel')
+  return t(tiltEngaged.value ? 'home.tilt.disable' : 'home.tilt.enable')
+})
 let idleTimer: number | null = null
 let lastMoveTime = 0
 
@@ -744,17 +757,16 @@ function onMouseMove(e: MouseEvent): void {
   const dx = e.clientX - cx
   const dy = e.clientY - cy
   const dist = Math.sqrt(dx * dx + dy * dy)
-  const maxOffset = 14
   const angle = Math.atan2(dy, dx)
-  const offset = Math.min(maxOffset, dist / 12)
+  const offset = Math.min(PUPIL_LIMIT, dist / 12)
   pupilX.value = Math.cos(angle) * offset
   pupilY.value = Math.sin(angle) * offset
 }
 
 function startIdleDrift(): void {
-  if (idleTimer || !allowDecorativeMotion.value) return
+  if (idleTimer !== null || !allowEyeIdle.value) return
   idleTimer = window.setInterval(() => {
-    if (allowDecorativeMotion.value && performance.now() - lastMoveTime > 2000) {
+    if (allowEyeIdle.value && performance.now() - lastMoveTime > 2000) {
       pupilX.value = (Math.random() * 2 - 1) * 8
       pupilY.value = (Math.random() * 2 - 1) * 6
     }
@@ -762,7 +774,7 @@ function startIdleDrift(): void {
 }
 
 function stopIdleDrift(): void {
-  if (idleTimer) window.clearInterval(idleTimer)
+  if (idleTimer !== null) window.clearInterval(idleTimer)
   idleTimer = null
 }
 
@@ -1017,7 +1029,7 @@ function syncMouseTracking(enabled: boolean): void {
 }
 
 watch(shouldTrackMouse, syncMouseTracking)
-watch(allowDecorativeMotion, (allowed) => {
+watch(allowEyeIdle, (allowed) => {
   if (allowed) startIdleDrift()
   else stopIdleDrift()
 })
@@ -1032,7 +1044,7 @@ onMounted(() => {
   // 鼠标追踪
   mouseMoveHandler = onMouseMove
   syncMouseTracking(shouldTrackMouse.value)
-  if (allowDecorativeMotion.value) startIdleDrift()
+  if (allowEyeIdle.value) startIdleDrift()
   // 粘贴监听
   window.addEventListener('paste', onPaste)
   // 历史相对时间每分钟刷新
@@ -1181,82 +1193,94 @@ function closeLowConfidenceModal(): void {
 
   <!-- ============ Hero ============ -->
   <section class="hero" aria-labelledby="hero-title">
-    <div ref="heroEyeWrap" class="hero-eye-wrap" role="img" :aria-label="t('home.hero.title')">
-      <svg class="hero-eye" viewBox="0 0 240 240" width="240" height="240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <radialGradient id="irisGrad" cx="50%" cy="45%" r="55%">
-            <stop offset="0%" :stop-color="eyeColors.deep" />
-            <stop offset="22%" :stop-color="eyeColors.mid" />
-            <stop offset="52%" :stop-color="eyeColors.sea" />
-            <stop offset="80%" :stop-color="eyeColors.aqua" />
-            <stop offset="100%" stop-color="#bdf6ef" />
-          </radialGradient>
-          <radialGradient id="pupilGrad" cx="38%" cy="32%" r="68%">
-            <stop offset="0%" stop-color="#1a2238" />
-            <stop offset="60%" stop-color="#000814" />
-            <stop offset="100%" stop-color="#000000" />
-          </radialGradient>
-          <radialGradient id="corneaGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
-            <stop offset="76%" stop-color="#ffffff" stop-opacity="0" />
-            <stop offset="90%" :stop-color="eyeColors.aqua" stop-opacity="0.16" />
-            <stop offset="100%" stop-color="#04162b" stop-opacity="0.5" />
-          </radialGradient>
-          <radialGradient id="blushGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ff9eb5" stop-opacity="0.55" />
-            <stop offset="100%" stop-color="#ff9eb5" stop-opacity="0" />
-          </radialGradient>
-          <radialGradient id="hlGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-            <stop offset="55%" stop-color="#ffffff" stop-opacity="0.45" />
-            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
-          </radialGradient>
-          <radialGradient id="glowGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" :stop-color="eyeColors.aqua" stop-opacity="0.6" />
-            <stop offset="100%" :stop-color="eyeColors.aqua" stop-opacity="0" />
-          </radialGradient>
-          <radialGradient id="scleraGrad" cx="50%" cy="42%" r="62%">
-            <stop offset="0%" stop-color="#ffffff" />
-            <stop offset="70%" stop-color="#eaf4f9" />
-            <stop offset="100%" stop-color="#cfe2ec" />
-          </radialGradient>
-          <clipPath id="eyeClip"><circle cx="120" cy="120" r="78" /></clipPath>
-        </defs>
-        <circle cx="120" cy="120" r="120" fill="url(#glowGrad)" opacity="0.6" />
-        <circle cx="120" cy="120" r="114" fill="#0c2236" />
-        <circle cx="120" cy="120" r="106" fill="none" :stroke="eyeColors.aqua" stroke-width="3" opacity="0.55" />
-        <g :fill="eyeColors.aqua" opacity="0.85">
-          <circle cx="120" cy="14" r="4.5" /><circle cx="177" cy="30" r="4.5" />
-          <circle cx="218" cy="71" r="4.5" /><circle cx="230" cy="120" r="4.5" />
-          <circle cx="218" cy="169" r="4.5" /><circle cx="177" cy="210" r="4.5" />
-          <circle cx="120" cy="226" r="4.5" /><circle cx="63" cy="210" r="4.5" />
-          <circle cx="22" cy="169" r="4.5" /><circle cx="10" cy="120" r="4.5" />
-          <circle cx="22" cy="71" r="4.5" /><circle cx="63" cy="30" r="4.5" />
-        </g>
-        <circle cx="120" cy="120" r="92" fill="url(#scleraGrad)" />
-        <circle cx="120" cy="120" r="92" fill="none" stroke="#9fc1d4" stroke-width="1" opacity="0.5" />
-        <circle cx="120" cy="120" r="78" fill="url(#irisGrad)" />
-        <g clip-path="url(#eyeClip)" opacity="0.2" stroke="#0a2a3a" stroke-width="0.6" fill="none">
-          <line x1="120" y1="42" x2="120" y2="198" /><line x1="42" y1="120" x2="198" y2="120" />
-          <line x1="65" y1="65" x2="175" y2="175" /><line x1="175" y1="65" x2="65" y2="175" />
-        </g>
-        <circle cx="120" cy="120" r="55" fill="none" :stroke="eyeColors.aqua" stroke-width="1.5" opacity="0.3" />
-        <g :transform="`translate(${pupilX} ${pupilY})`">
-          <circle cx="120" cy="120" r="41" fill="url(#pupilGrad)" />
-        </g>
-        <circle cx="120" cy="120" r="78" fill="url(#corneaGrad)" />
-        <ellipse cx="92" cy="83" rx="27" ry="22" fill="url(#hlGrad)" transform="rotate(-22 92 83)" />
-        <circle cx="96" cy="80" r="4" fill="#ffffff" opacity="0.95" />
-        <circle cx="150" cy="150" r="7" fill="#ffffff" opacity="0.65" />
-        <circle cx="150" cy="150" r="3.5" fill="#ffffff" />
-        <ellipse cx="68" cy="153" rx="17" ry="10" fill="url(#blushGrad)" />
-        <ellipse cx="172" cy="153" rx="17" ry="10" fill="url(#blushGrad)" />
-        <path d="M 70 92 Q 120 64 170 92" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.3" stroke-linecap="round" />
-        <path d="M 196 70 l 2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 z" fill="#bdf6ef" opacity="0.9" />
-      </svg>
-      <span class="hero-sparkle hero-sparkle--1" aria-hidden="true">✦</span>
-      <span class="hero-sparkle hero-sparkle--2" aria-hidden="true">✧</span>
-      <span class="hero-sparkle hero-sparkle--3" aria-hidden="true">✦</span>
+    <div class="hero-visual" :class="{ 'is-tilting': tiltEngaged }">
+      <div ref="heroEyeWrap" class="hero-eye-wrap" role="img" :aria-label="t('home.hero.title')">
+        <svg class="hero-eye" viewBox="0 0 240 240" width="240" height="240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <radialGradient id="irisGrad" cx="50%" cy="45%" r="55%">
+              <stop offset="0%" :stop-color="eyeColors.deep" />
+              <stop offset="22%" :stop-color="eyeColors.mid" />
+              <stop offset="52%" :stop-color="eyeColors.sea" />
+              <stop offset="80%" :stop-color="eyeColors.aqua" />
+              <stop offset="100%" stop-color="#bdf6ef" />
+            </radialGradient>
+            <radialGradient id="pupilGrad" cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stop-color="#1a2238" />
+              <stop offset="60%" stop-color="#000814" />
+              <stop offset="100%" stop-color="#000000" />
+            </radialGradient>
+            <radialGradient id="corneaGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+              <stop offset="76%" stop-color="#ffffff" stop-opacity="0" />
+              <stop offset="90%" :stop-color="eyeColors.aqua" stop-opacity="0.16" />
+              <stop offset="100%" stop-color="#04162b" stop-opacity="0.5" />
+            </radialGradient>
+            <radialGradient id="blushGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ff9eb5" stop-opacity="0.55" />
+              <stop offset="100%" stop-color="#ff9eb5" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="hlGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+              <stop offset="55%" stop-color="#ffffff" stop-opacity="0.45" />
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="glowGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" :stop-color="eyeColors.aqua" stop-opacity="0.6" />
+              <stop offset="100%" :stop-color="eyeColors.aqua" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="scleraGrad" cx="50%" cy="42%" r="62%">
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="70%" stop-color="#eaf4f9" />
+              <stop offset="100%" stop-color="#cfe2ec" />
+            </radialGradient>
+            <clipPath id="eyeClip"><circle cx="120" cy="120" r="78" /></clipPath>
+          </defs>
+          <circle cx="120" cy="120" r="120" fill="url(#glowGrad)" opacity="0.6" />
+          <circle cx="120" cy="120" r="114" fill="#0c2236" />
+          <circle cx="120" cy="120" r="106" fill="none" :stroke="eyeColors.aqua" stroke-width="3" opacity="0.55" />
+          <g :fill="eyeColors.aqua" opacity="0.85">
+            <circle cx="120" cy="14" r="4.5" /><circle cx="177" cy="30" r="4.5" />
+            <circle cx="218" cy="71" r="4.5" /><circle cx="230" cy="120" r="4.5" />
+            <circle cx="218" cy="169" r="4.5" /><circle cx="177" cy="210" r="4.5" />
+            <circle cx="120" cy="226" r="4.5" /><circle cx="63" cy="210" r="4.5" />
+            <circle cx="22" cy="169" r="4.5" /><circle cx="10" cy="120" r="4.5" />
+            <circle cx="22" cy="71" r="4.5" /><circle cx="63" cy="30" r="4.5" />
+          </g>
+          <circle cx="120" cy="120" r="92" fill="url(#scleraGrad)" />
+          <circle cx="120" cy="120" r="92" fill="none" stroke="#9fc1d4" stroke-width="1" opacity="0.5" />
+          <circle cx="120" cy="120" r="78" fill="url(#irisGrad)" />
+          <g clip-path="url(#eyeClip)" opacity="0.2" stroke="#0a2a3a" stroke-width="0.6" fill="none">
+            <line x1="120" y1="42" x2="120" y2="198" /><line x1="42" y1="120" x2="198" y2="120" />
+            <line x1="65" y1="65" x2="175" y2="175" /><line x1="175" y1="65" x2="65" y2="175" />
+          </g>
+          <circle cx="120" cy="120" r="55" fill="none" :stroke="eyeColors.aqua" stroke-width="1.5" opacity="0.3" />
+          <g data-testid="eye-pupil" :transform="`translate(${pupilX} ${pupilY})`">
+            <circle cx="120" cy="120" r="41" fill="url(#pupilGrad)" />
+          </g>
+          <circle cx="120" cy="120" r="78" fill="url(#corneaGrad)" />
+          <ellipse cx="92" cy="83" rx="27" ry="22" fill="url(#hlGrad)" transform="rotate(-22 92 83)" />
+          <circle cx="96" cy="80" r="4" fill="#ffffff" opacity="0.95" />
+          <circle cx="150" cy="150" r="7" fill="#ffffff" opacity="0.65" />
+          <circle cx="150" cy="150" r="3.5" fill="#ffffff" />
+          <ellipse cx="68" cy="153" rx="17" ry="10" fill="url(#blushGrad)" />
+          <ellipse cx="172" cy="153" rx="17" ry="10" fill="url(#blushGrad)" />
+          <path d="M 70 92 Q 120 64 170 92" fill="none" stroke="#ffffff" stroke-width="2.5" opacity="0.3" stroke-linecap="round" />
+          <path d="M 196 70 l 2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 z" fill="#bdf6ef" opacity="0.9" />
+        </svg>
+        <span class="hero-sparkle hero-sparkle--1" aria-hidden="true">✦</span>
+        <span class="hero-sparkle hero-sparkle--2" aria-hidden="true">✧</span>
+        <span class="hero-sparkle hero-sparkle--3" aria-hidden="true">✦</span>
+      </div>
+      <div v-if="tiltAvailable" class="hero-tilt">
+        <button
+          class="hero-tilt-control"
+          type="button"
+          :aria-busy="tiltPending"
+          :aria-describedby="tiltPending || tiltFailed ? 'hero-tilt-status' : undefined"
+          @click="toggleEyeTilt"
+        >{{ tiltButtonLabel }}</button>
+        <p id="hero-tilt-status" class="hero-tilt-status" role="status">{{ tiltPending ? t('home.tilt.waiting') : tiltFailed ? t('home.tilt.unavailable') : '' }}</p>
+      </div>
     </div>
     <h1 id="hero-title" class="hero-title">{{ t('home.hero.title') }}</h1>
     <p class="hero-desc">{{ t('home.hero.subtitle') }}</p>
@@ -1613,11 +1637,41 @@ function closeLowConfidenceModal(): void {
   padding: var(--space-3) 0 var(--space-4);
   gap: var(--space-3);
 }
+.hero-visual {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  min-width: 0;
+}
 .hero-eye-wrap {
   position: relative;
   width: clamp(136px, 35vw, 232px);
   aspect-ratio: 1;
   margin-bottom: var(--space-2);
+}
+.hero-tilt {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+}
+.hero-tilt-control {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--surface-stroke);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-panel);
+  color: var(--foam);
+  font-size: .8125rem;
+  line-height: 1.25;
+}
+.hero-tilt-control:active { background-color: var(--surface-selected); }
+.hero-tilt-status {
+  max-width: 32ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.4;
 }
 .hero-eye-wrap::before {
   content: "";
@@ -1638,6 +1692,7 @@ function closeLowConfidenceModal(): void {
   transition: filter 0.6s var(--ease-decel);
   overflow: hidden;
 }
+.hero-visual.is-tilting .hero-eye { animation-play-state: paused; }
 @keyframes floatEye { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
 .hero-sparkle {
   position: absolute; color: #bdf6ef; line-height: 1; pointer-events: none;
@@ -1700,14 +1755,17 @@ function closeLowConfidenceModal(): void {
     gap: var(--space-4) clamp(24px, 5vw, 72px);
     text-align: start;
   }
-  .hero-eye-wrap {
+  .hero-visual {
     grid-column: 2;
     grid-row: 1 / span 4;
     place-self: center;
+    width: 100%;
+  }
+  .hero-eye-wrap {
     width: min(100%, 290px);
     margin: 0;
   }
-  .hero > :not(.hero-eye-wrap) { grid-column: 1; }
+  .hero > :not(.hero-visual) { grid-column: 1; }
   .hero-actions, .hero-badges { justify-content: flex-start; }
 }
 
@@ -1726,6 +1784,7 @@ function closeLowConfidenceModal(): void {
 
 @media (max-width: 360px) and (max-height: 680px) {
   .hero { gap: var(--space-2); }
+  .hero-visual:has(.hero-tilt) { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); }
   .hero-eye-wrap { width: 96px; margin-bottom: 0; }
   .hero-desc { margin-bottom: var(--space-1); }
 }
