@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 
+test.use({ serviceWorkers: 'allow' })
+
 test('serves a static HTTP 404 with a root home link at nested unknown paths', async ({ page }) => {
   const response = await page.goto('/unvisited/route/that-does-not-exist')
   expect(response?.status()).toBe(404)

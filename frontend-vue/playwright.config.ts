@@ -8,7 +8,9 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4175',
-    trace: 'retain-on-failure'
+    trace: 'retain-on-failure',
+    // Mock API routes need to see requests before a Service Worker can intercept them.
+    serviceWorkers: 'block'
   },
   webServer: {
     command: 'node tests/fixtures/production-server.mjs',
