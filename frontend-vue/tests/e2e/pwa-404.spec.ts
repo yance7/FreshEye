@@ -2,6 +2,26 @@ import { test, expect } from '@playwright/test'
 
 test.use({ serviceWorkers: 'allow' })
 
+test('opens the manifest launch URL at the upload homepage online and offline', async ({ page, context, request, baseURL }) => {
+  const manifest = await request.get('/manifest.json')
+  const start = new URL((await manifest.json()).start_url, manifest.url()).href
+  await page.goto(start)
+  await expect(page.locator('#hero-title')).toBeVisible()
+  await page.getByTestId('guide-dismiss').click()
+  await expect(page.locator('#upload-title')).toBeVisible()
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://fresheye.yance.me/')
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
+
+  await context.addCookies([{ name: 'fresheye-offline-test', value: '1', url: baseURL }])
+  // The fixture drops connections. An HTTP client bypasses the worker to verify the outage.
+  await expect(context.request.get(start, { timeout: 3000 })).rejects.toThrow()
+  const offline = await context.newPage()
+  const response = await offline.goto(start)
+  expect(response?.fromServiceWorker()).toBe(true)
+  await expect(offline.locator('#hero-title')).toBeVisible()
+  await expect(offline.locator('#upload-title')).toBeVisible()
+})
+
 test('serves a static HTTP 404 with a root home link at nested unknown paths', async ({ page }) => {
   const response = await page.goto('/unvisited/route/that-does-not-exist')
   expect(response?.status()).toBe(404)

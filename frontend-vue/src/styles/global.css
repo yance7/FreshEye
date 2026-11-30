@@ -867,27 +867,29 @@ section { margin-bottom: var(--space-7); }
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(6, 42, 77, 0.82);
+  background: var(--surface-panel);
   border: 1px solid var(--border-hover);
   color: var(--aqua);
   font-size: 18px;
   cursor: pointer;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 10px 28px rgba(1, 8, 18, 0.5);
+  box-shadow: var(--shadow-popover);
   opacity: 0;
-  transform: translateY(14px) scale(0.9);
+  transform: translateY(var(--feedback-distance));
   pointer-events: none;
-  transition: opacity 0.3s ease, transform 0.3s var(--ease-bounce), background var(--transition);
+  transition: opacity var(--transition-fast), transform var(--transition-panel), background var(--transition-fast);
 }
 .back-to-top.is-visible {
   opacity: 1;
   transform: translateY(0) scale(1);
   pointer-events: auto;
 }
-.back-to-top:hover { background: rgba(39, 208, 196, 0.2); }
-.back-to-top:active { transform: scale(0.92); }
-.back-to-top:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .back-to-top:hover { background: var(--surface-selected); }
+}
+.back-to-top:active { transform: scale(var(--action-press-scale)); }
+.back-to-top:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* ============ 折叠卡片 ============ */
 .accordion {
@@ -1147,7 +1149,7 @@ footer.competition-footer::before {
   .footer-links a:hover { transform: none; }
   .footer-stack { justify-content: flex-start; }
   .footer-bottom { flex-wrap: wrap; }
-  .back-to-top { width: 44px; height: 44px; font-size: 16px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .back-to-top { font-size: 16px; right: max(14px, var(--safe-area-right)); bottom: calc(var(--space-4) + var(--safe-area-bottom)); }
 }
 @media (max-width: 640px) {
   .action-row > * { flex: 1 1 100%; width: 100%; }

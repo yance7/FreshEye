@@ -948,6 +948,22 @@ const resultActionText = computed(() => {
 })
 
 // ============ PDF 导出 ============
+function showReportPreparation(doc: Document, title: string): void {
+  doc.title = title
+  doc.documentElement.lang = document.documentElement.lang
+  const viewport = document.querySelector('meta[name="viewport"]')
+  if (viewport) doc.head.append(doc.importNode(viewport, true))
+  const theme = getComputedStyle(document.body)
+  Object.assign(doc.body.style, {
+    margin: '0', minHeight: '100vh', display: 'grid', placeItems: 'center',
+    backgroundColor: theme.backgroundColor, color: theme.color, fontFamily: theme.fontFamily
+  })
+  const status = doc.createElement('p')
+  status.setAttribute('role', 'status')
+  status.textContent = t('home.pdf.preparing')
+  doc.body.append(status)
+}
+
 async function exportPDF(): Promise<void> {
   if (!lastResult.value) {
     toast.info(t('home.upload.analyze'))
@@ -1006,26 +1022,42 @@ async function exportPDF(): Promise<void> {
       probabilityLabels: [t('home.result.high'), t('home.result.mid'), t('home.result.low')]
     }
   }
-  const { buildReportHtml } = await import('@/utils/pdfReport')
-  if (originalBlob) reportInput.originalImage = await blobToDataUrl(originalBlob)
-  const report = buildReportHtml(reportInput)
+  // Reserve the window during the click. A cold module or image read can outlast user activation.
   const win = window.open('', '_blank')
   if (!win) {
     toast.error(t('home.pdf.popup_error'))
     return
   }
-  win.document.open()
-  win.document.write(report.html)
-  win.document.close()
+  win.opener = null
+  const reportDocument = win.document
+  let leftReport = false
+  win.addEventListener('pagehide', () => { leftReport = true }, { once: true })
+  try {
+    showReportPreparation(reportDocument, reportInput.labels.title)
+    const { buildReportHtml } = await import('@/utils/pdfReport')
+    if (originalBlob) reportInput.originalImage = await blobToDataUrl(originalBlob)
+    if (win.closed || leftReport) return
+    const report = buildReportHtml(reportInput)
+    reportDocument.open()
+    reportDocument.write(report.html)
+    reportDocument.close()
+  } catch {
+    if (!win.closed && !leftReport) {
+      win.close()
+      toast.error(t('home.pdf.prepare_error'))
+    }
+    return
+  }
   const printWhenReady = async (): Promise<void> => {
     try {
-      await Promise.all(Array.from(win.document.images).map((image) => image.complete
+      await Promise.all(Array.from(reportDocument.images).map((image) => image.complete
         ? Promise.resolve()
         : new Promise<void>((resolve) => {
           image.addEventListener('load', () => resolve(), { once: true })
           image.addEventListener('error', () => resolve(), { once: true })
         })))
-      if (win.document.fonts?.ready) await win.document.fonts.ready
+      if (reportDocument.fonts?.ready) await reportDocument.fonts.ready
+      if (win.closed || win.document !== reportDocument) return
       win.focus()
       win.print()
     } catch { /* 用户仍可使用报告工具栏手动打印 */ }

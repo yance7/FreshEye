@@ -93,6 +93,7 @@ function onScroll(): void {
 
 /** 回到顶部 */
 function backToTop(): void {
+  document.getElementById('main-content')?.focus({ preventScroll: true })
   window.scrollTo({ top: 0, behavior: reduceMotion.value ? 'instant' : 'smooth' })
 }
 
@@ -184,6 +185,7 @@ onBeforeUnmount(() => {
   <button
     class="back-to-top"
     :class="{ 'is-visible': showBackTop }"
+    :inert="!showBackTop"
     type="button"
     :aria-label="t('common.back_top')"
     @click="backToTop"

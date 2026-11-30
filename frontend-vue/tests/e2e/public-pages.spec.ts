@@ -264,6 +264,25 @@ test('a failed English download leaves the current language usable', async ({ pa
   expect(await page.evaluate(() => localStorage.getItem('fresheye-language'))).toBe('zh')
 })
 
+for (const chooseChinese of [false, true]) {
+  test(`saved English survives a startup download failure unless Chinese is explicitly selected (choose Chinese: ${chooseChinese})`, async ({ page }) => {
+    await page.goto('/guide.html')
+    await page.getByRole('button', { name: 'English' }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await page.route(/\/en-[^/]+\.js$/, route => route.abort(), { times: 1 })
+    await page.reload()
+    const chinese = page.getByRole('button', { name: '中文' })
+    await expect(chinese).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    expect(await page.evaluate(() => localStorage.getItem('fresheye-language'))).toBe('en')
+    if (chooseChinese) await chinese.click()
+
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', chooseChinese ? 'zh-CN' : 'en')
+    await expect(page.locator('nav.nav-links')).toContainText(chooseChinese ? '首页' : 'Home')
+  })
+}
+
 test('the last rapid language selection wins while English is loading', async ({ page }) => {
   const englishChunk = /\/en-[^/]+\.js$/
   let release!: () => void

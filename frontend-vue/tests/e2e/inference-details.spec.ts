@@ -185,20 +185,34 @@ test('a pending export keeps the chosen history result when another record opens
   })
   await page.locator('.history-open').first().click()
   const requestedReport = page.waitForRequest(/\/pdfReport-.*\.js/)
-  const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Export PDF report' }).click()
   await requestedReport
-  await page.locator('.history-open').nth(1).click()
-  await page.getByRole('tab', { name: 'Inference Details' }).click()
-  await expect(page.getByRole('tabpanel', { name: 'Inference Details' })).toContainText('later-service-revision')
-  releaseModule()
-
-  const report = await popup
+  let report: Page
+  try {
+    await expect.poll(() => page.context().pages().length).toBe(2)
+    report = page.context().pages()[1]!
+    await expect(report.getByRole('status')).toHaveText(/preparing/i)
+    await page.locator('.history-open').nth(1).click()
+    await page.getByRole('tab', { name: 'Inference Details' }).click()
+    await expect(page.getByRole('tabpanel', { name: 'Inference Details' })).toContainText('later-service-revision')
+  } finally {
+    releaseModule()
+  }
   await expect(report.locator('.pdf-page')).toContainText('FishFreshNetV1')
   await expect(report.locator('.pdf-page')).toContainText('original-service-revision')
   await expect(report.locator('.pdf-page')).toContainText('320 ms')
   await expect(report.locator('.pdf-page')).not.toContainText('later-service-revision')
   await report.close()
+})
+
+test('a report download failure closes the pending window and explains how to retry', async ({ page, context }) => {
+  await openHome(page, [{ id: 'saved', prediction }])
+  await page.route('**/pdfReport-*.js', route => route.abort(), { times: 1 })
+  await page.locator('.history-open').click()
+  await page.getByRole('button', { name: 'Export PDF report' }).click()
+  await expect(page.locator('.toast.is-error .toast-message')).toHaveText(/reload.*try again/i)
+  await expect.poll(() => context.pages().length).toBe(1)
+  await expect(page.locator('#result-section')).toBeVisible()
 })
 
 test('the guide names all three result views in both languages', async ({ page }) => {

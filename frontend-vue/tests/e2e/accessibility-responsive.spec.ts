@@ -84,6 +84,21 @@ test('closes the mobile menu with Escape and restores focus', async ({ page }) =
   await expect(toggle).toBeFocused()
 })
 
+test('only exposes back to top after scrolling and returns keyboard focus to main', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/guide.html')
+  await expect(page.locator('main h1')).toBeVisible()
+  const back = page.getByRole('button', { name: '回到顶部' })
+  await expect(back).toHaveCount(0)
+  await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: 'instant' }))
+  await expect(back).toBeInViewport()
+  await back.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('main')).toBeFocused()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+  await expect(back).toHaveCount(0)
+})
+
 test('keeps reduced motion final states and landscape dialogs reachable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 844, height: 390 })
