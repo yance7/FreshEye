@@ -14,6 +14,7 @@ import { confidenceLevel, freshnessSearchTerms } from '@/utils/prediction'
 import { compareHistoryDateKeys, formatHistoryDate, historyDayKeys, parseHistoryDate } from '@/utils/historyDate'
 import { useMotionPreference } from '@/composables/useMotionPreference'
 import AccessibleDialog from '@/components/AccessibleDialog.vue'
+import AppBrandIcon from '@/components/AppBrandIcon.vue'
 import ModelStatusCard from '@/components/ModelStatusCard.vue'
 import GradCamComparisonCard from '@/components/GradCamComparisonCard.vue'
 import InferenceDetails from '@/components/InferenceDetails.vue'
@@ -195,6 +196,7 @@ function setComparisonImage(source: Blob | string | null): void {
 const pupilX = ref(0)
 const pupilY = ref(0)
 const heroEyeWrap = ref<HTMLElement | null>(null)
+const startAssessmentLink = ref<HTMLAnchorElement | null>(null)
 let idleTimer: number | null = null
 let lastMoveTime = 0
 
@@ -1066,6 +1068,13 @@ onBeforeUnmount(() => {
 function dismissGuide(): void {
   showGuide.value = false
   try { localStorage.setItem(GUIDE_KEY, '1') } catch { /* ignore */ }
+  void nextTick(() => {
+    const focused = document.activeElement
+    // The welcome dialog opens automatically, so there may be no trigger to restore.
+    if (!focused || focused === document.body || focused.closest('.welcome-dialog-panel')) {
+      startAssessmentLink.value?.focus({ preventScroll: true })
+    }
+  })
 }
 
 function closeLowConfidenceModal(): void {
@@ -1087,11 +1096,11 @@ function closeLowConfidenceModal(): void {
     :open="showGuide"
     :title-id="guideDialogTitleId"
     :description-id="guideDialogDescriptionId"
-    panel-class="guide-dialog-panel"
+    panel-class="guide-dialog-panel welcome-dialog-panel"
     @close="dismissGuide"
   >
     <div class="guide-modal">
-      <div class="guide-mark" aria-hidden="true"><span class="guide-eye"></span></div>
+      <AppBrandIcon class="welcome-mark" :size="60" />
       <h3 :id="guideDialogTitleId" class="guide-title">{{ t('home.guide_modal.title') }}</h3>
       <p :id="guideDialogDescriptionId" class="guide-text">{{ t('home.guide_modal.text') }}</p>
       <button data-testid="guide-dismiss" class="btn" type="button" :aria-label="t('home.guide_modal.close')" @click="dismissGuide">{{ t('home.guide_modal.button') }}</button>
@@ -1107,7 +1116,7 @@ function closeLowConfidenceModal(): void {
     @close="closeLowConfidenceModal"
   >
     <div class="guide-modal">
-      <div class="guide-mark warn" aria-hidden="true">!</div>
+      <div class="warning-mark" aria-hidden="true">!</div>
       <h3 :id="lowConfidenceDialogTitleId" class="guide-title">{{ t('home.low_conf_modal.title') }}</h3>
       <p :id="lowConfidenceDialogDescriptionId" class="guide-text">
         {{ formatMessage('home.low_conf_modal.text', { confidence: Math.round((lastResult?.confidence_score ?? 0) * 100) }) }}
@@ -1252,7 +1261,7 @@ function closeLowConfidenceModal(): void {
     <h1 id="hero-title" class="hero-title">{{ t('home.hero.title') }}</h1>
     <p class="hero-desc">{{ t('home.hero.subtitle') }}</p>
     <div class="hero-actions" :aria-label="t('home.hero.quick_start')">
-      <a class="hero-action-primary" href="#upload-title" @click.prevent="scrollToSection('upload-title')">{{ t('home.hero.start') }} <span aria-hidden="true">→</span></a>
+      <a ref="startAssessmentLink" class="hero-action-primary" href="#upload-title" @click.prevent="scrollToSection('upload-title')">{{ t('home.hero.start') }} <span aria-hidden="true">→</span></a>
       <a class="hero-action-secondary" href="#sample-card" @click.prevent="scrollToSection('sample-card')">{{ t('home.hero.view_sample') }}</a>
       <a
         class="hero-action-secondary"
@@ -2139,22 +2148,22 @@ function closeLowConfidenceModal(): void {
 :global(.guide-dialog-panel) {
   width: min(100%, 420px);
 }
+:global(.app-dialog-surface.welcome-dialog-panel) {
+  border-color: var(--surface-stroke);
+}
 .guide-modal {
   text-align: center;
 }
-.guide-mark {
+.welcome-mark {
+  margin: 0 auto var(--space-4);
+}
+.warning-mark {
   margin-bottom: var(--space-3);
   width: 80px; height: 80px; margin-inline: auto;
   display: grid; place-items: center; border-radius: 50%;
-  background: rgba(39, 208, 196, 0.14); border: 1px solid rgba(39, 208, 196, 0.35);
+  background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4);
   font-size: 34px; font-weight: 700; color: var(--fresh-low);
 }
-.guide-eye {
-  width: 36px; height: 36px; border-radius: 50%;
-  background: radial-gradient(circle, var(--ink) 0%, var(--ink) 34%, var(--aqua) 36%, #bdf6ef 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 0 16px rgba(39, 208, 196, 0.4);
-}
-.guide-mark.warn { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
 .guide-title {
   font-family: var(--font-display); font-size: 20px; font-weight: 800;
   color: var(--white); margin: 0 0 var(--space-2);
