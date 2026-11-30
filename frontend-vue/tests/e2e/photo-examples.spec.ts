@@ -27,7 +27,7 @@ test('preserves the scenario on reload, locale change, and browser navigation', 
   await expect(examples).toBeInViewport()
   await page.goForward()
   await expect(blur).toBeChecked()
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="zh"]').click()
   await expect(examples.getByRole('radio', { name: '失焦' })).toBeChecked()
   await page.reload()
   await expect(examples.getByRole('radio', { name: '失焦' })).toBeChecked()

@@ -5,7 +5,11 @@ import { useRoute } from 'vue-router'
 import { useI18n } from '@/i18n'
 import AppBrandIcon from './AppBrandIcon.vue'
 
-const { t, locale, toggleLocale } = useI18n()
+const { t, locale, setLocale } = useI18n()
+const languageChoices = [
+  { value: 'zh', label: '中', name: '中文', lang: 'zh-CN' },
+  { value: 'en', label: 'EN', name: 'English', lang: 'en' }
+] as const
 const route = useRoute()
 
 const isScrolled = ref(false)
@@ -134,18 +138,19 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="nav-tools">
-        <button
-          class="lang-switch"
-          type="button"
-          :aria-label="locale === 'zh' ? t('nav.switch_to_en') : t('nav.switch_to_zh')"
-          :aria-pressed="locale === 'en'"
-          :title="locale === 'zh' ? t('nav.switch_to_en') : t('nav.switch_to_zh')"
-          @click="toggleLocale"
-        >
-          <span class="lang-option" :class="{ active: locale === 'zh' }">中</span>
-          <span class="lang-divider" aria-hidden="true">/</span>
-          <span class="lang-option" :class="{ active: locale === 'en' }">EN</span>
-        </button>
+        <div class="lang-switch" role="group" :aria-label="t('nav.language')">
+          <button
+            v-for="choice in languageChoices"
+            :key="choice.value"
+            class="lang-option"
+            type="button"
+            :data-locale="choice.value"
+            :lang="choice.lang"
+            :aria-label="choice.name"
+            :aria-pressed="locale === choice.value"
+            @click="setLocale(choice.value)"
+          >{{ choice.label }}</button>
+        </div>
         <button
           ref="toggleBtn"
           class="nav-toggle"

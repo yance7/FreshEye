@@ -55,7 +55,7 @@ test('keeps the page within the viewport matrix and preserves touch target sizes
     }))
     expect(dimensions.documentWidth, `${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(dimensions.viewportWidth)
 
-    const undersizedControls = await page.locator('.btn, .upload-cta, .nav-toggle, .lang-switch, .select-field__native').evaluateAll((elements) => elements
+    const undersizedControls = await page.locator('.btn, .upload-cta, .nav-toggle, .lang-option, .select-field__native').evaluateAll((elements) => elements
       .filter((element) => {
         const rect = element.getBoundingClientRect()
         return rect.width > 0 && rect.height > 0 && (rect.width < 44 || rect.height < 44)

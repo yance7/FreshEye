@@ -67,9 +67,9 @@ test('desktop header separates the brand, navigation and language control in bot
       expect((await brand.boundingBox())!.x).toBeCloseTo(box.brand.left, 0)
       expect((await tools.boundingBox())!.x).toBeCloseTo(box.tools.left, 0)
       await links.locator('a[href="/guide.html"]').click()
-      if (language === 'zh-CN') await tools.locator('.lang-switch').click()
+      if (language === 'zh-CN') await tools.locator('.lang-option[data-locale="en"]').click()
     }
-    await page.locator('.nav-tools .lang-switch').click()
+    await page.locator('.lang-option[data-locale="zh"]').click()
   }
 })
 
@@ -103,7 +103,7 @@ test('mobile language and menu remain accessible, with a trapped menu and restor
         expect(box.toggle.right).toBeLessThanOrEqual(box.header.right)
         expect(box.documentWidth).toBe(box.viewport)
       }
-      if (locale === 'zh-CN') await language.click()
+      if (locale === 'zh-CN') await language.locator('[data-locale="en"]').click()
     }
     await toggle.click()
     const dialog = page.locator('#navOverlay')

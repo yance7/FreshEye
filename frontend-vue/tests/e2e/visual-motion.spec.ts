@@ -80,7 +80,7 @@ test('keeps the first frame readable and plays heading entry once per page in a 
   expect((await probe()).frames['/']).toMatchObject({ ctaOpacity: 1, ctaReachable: true, blurred: false })
   await expect.poll(async () => (await probe()).entries.map(entry => entry.target).sort()).toEqual(['hero-eye-wrap', 'hero-title'])
 
-  await page.locator('.lang-switch').click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await page.locator('.nav-links a[href="/guide.html"]').press('Enter')
   await expect(page).toHaveURL(/\/guide\.html$/)

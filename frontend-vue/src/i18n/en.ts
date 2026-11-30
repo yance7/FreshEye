@@ -5,7 +5,7 @@ const en = {
     home: 'Home', guide: 'Guide', fish: 'Species', about: 'About', source: 'GitHub',
     aria: 'Primary navigation', mobile_aria: 'Mobile navigation', brand_aria: 'Return to FreshEye home',
     menu_open: 'Open navigation menu', menu_close: 'Close navigation menu',
-    switch_to_en: 'Switch to English', switch_to_zh: 'Switch to Chinese', brand_subtitle: 'Visual freshness reference'
+    language: 'Interface language', brand_subtitle: 'Visual freshness reference'
   },
   meta: {
     home: { title: 'FreshEye · Visual Freshness Assessment', description: 'Upload a fish-eye image for a visual freshness reference with evidence and a Grad-CAM heatmap.' },
@@ -198,7 +198,6 @@ const en = {
       heic: 'HEIC/HEIF files are not supported. Convert to JPEG or use the in-app camera.'
     },
     export: 'Export PDF report',
-    lang_switch: '中',
     guide_modal: {
       title: 'Welcome to FreshEye',
       text: 'Upload, paste, or take a fish-eye photo for a visual freshness reference and Grad-CAM heatmap.',

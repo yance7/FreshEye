@@ -6,7 +6,7 @@ test('footer omits contestant badge in both languages and keeps the remaining ba
   const footer = page.locator('footer.competition-footer')
   await expect(footer.locator('.competition-info .badge')).toHaveCount(2)
   await expect(footer).not.toContainText('参赛者 · 祈雨柒')
-  await page.locator('.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(footer).not.toContainText('Contestant · Qiyuqi')
   await expect(footer.locator('.competition-info .badge')).toHaveCount(2)
@@ -34,7 +34,7 @@ test('About starts its reading content with a left-aligned bilingual Overview an
     const title = overview.getByRole('heading', { level: 2 })
     const currentLanguage = await page.locator('html').getAttribute('lang')
     if (currentLanguage === 'en') {
-      await page.locator('.navbar .lang-switch').click()
+      await page.locator('.lang-option[data-locale="zh"]').click()
     }
     await expect(title).toHaveText('概览')
     const directoryToggle = page.locator('.about-toc-toggle')
@@ -45,7 +45,7 @@ test('About starts its reading content with a left-aligned bilingual Overview an
     await expect(overview.locator('a[href="#model-card"]')).toBeAttached()
     await expect(page.locator('#journey')).toBeAttached()
     await expect(page.locator('#trae-workflow')).toHaveCount(0)
-    await page.locator('.navbar .lang-switch').click()
+    await page.locator('.lang-option[data-locale="en"]').click()
     await expect(title).toHaveText('Overview')
     await expect(page.locator('.about-toc a[href="#evidence-card"]')).toHaveText('Overview')
   }

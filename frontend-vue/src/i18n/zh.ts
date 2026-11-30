@@ -5,7 +5,7 @@ const zh = {
     home: '首页', guide: '指南', fish: '百科', about: '关于', source: '开源',
     aria: '主导航', mobile_aria: '移动端导航', brand_aria: '返回鲜眸首页',
     menu_open: '打开导航菜单', menu_close: '关闭导航菜单',
-    switch_to_en: '切换到 English', switch_to_zh: '切换到中文', brand_subtitle: '水产品视觉新鲜度参考'
+    language: '界面语言', brand_subtitle: '水产品视觉新鲜度参考'
   },
   meta: {
     home: { title: '鲜眸 · FreshEye · 水产品新鲜度智能评估', description: '上传鱼眼照片，获得基于视觉证据的新鲜度参考与 Grad-CAM 热力图。' },
@@ -198,7 +198,6 @@ const zh = {
       heic: '暂不支持 HEIC/HEIF 文件；请转换为 JPEG，或使用应用内相机重新拍摄。'
     },
     export: '导出 PDF 报告',
-    lang_switch: 'EN',
     guide_modal: {
       title: '欢迎使用鲜眸',
       text: '上传一张鱼眼照片，AI 会自动分析新鲜度并生成可解释热力图。支持拖拽、粘贴与拍照。',

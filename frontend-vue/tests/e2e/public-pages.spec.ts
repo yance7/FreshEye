@@ -66,13 +66,12 @@ test('all public routes render canonical content without horizontal overflow', a
   expect(errors).toEqual([])
 })
 
-test('language toggle updates document metadata and persists after reload', async ({ page }) => {
+test('selecting English updates document metadata and persists after reload', async ({ page }) => {
   const errors = collectRuntimeErrors(page)
   await page.goto('/')
   await dismissGuide(page)
 
-  const languageToggle = page.locator('button.lang-switch:visible').first()
-  await languageToggle.click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page).toHaveTitle(/FreshEye/)
   await expect(page.locator('h1').first()).toContainText('See the eye')
@@ -214,7 +213,7 @@ test('loads the English language chunk only after the visitor switches languages
   const initialScripts = await scriptPaths()
   expect(initialScripts.some((path) => /\/en-[^/]+\.js$/.test(path))).toBe(false)
 
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect.poll(async () => (await scriptPaths()).some((path) => /\/en-[^/]+\.js$/.test(path))).toBe(true)
 })
@@ -227,7 +226,7 @@ test('public evidence identifies dataset scope and links primary sources', async
   await expect(page.locator('#evidence-card')).toContainText('4°C')
   await expect(page.locator('#evidence-card')).toContainText('数据集内')
   await expect(page.locator('#references a[href="https://data.mendeley.com/datasets/67nmx3mhwh/2"]')).toBeVisible()
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(page.locator('.pain-card.solution')).not.toContainText('99%+')
   await expect(page.locator('.pain-card.solution')).toContainText('98.88%')
   await expect(page.locator('.pain-card.solution')).toContainText('MFED')
@@ -240,7 +239,7 @@ test('public evidence identifies dataset scope and links primary sources', async
 test('English remains selected across public pages and updates page metadata', async ({ page }) => {
   await page.goto('/')
   await dismissGuide(page)
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   for (const [path, title] of [['/guide.html', /User Guide/], ['/fish.html', /Species Guide/], ['/about.html', /About FreshEye/]] as const) {
     await page.goto(path)
@@ -256,24 +255,43 @@ test('a failed English download leaves the current language usable', async ({ pa
   await page.goto('/')
   await dismissGuide(page)
   const failedChunk = page.waitForEvent('requestfailed', request => /\/en-[^/]+\.js$/.test(request.url()))
-  await page.locator('button.lang-switch:visible').first().click()
+  const english = page.locator('.lang-option[data-locale="en"]')
+  await english.click()
   await failedChunk
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(english).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('nav.nav-links')).toContainText('首页')
   expect(await page.evaluate(() => localStorage.getItem('fresheye-language'))).toBe('zh')
 })
 
 test('the last rapid language selection wins while English is loading', async ({ page }) => {
-  await page.route(/\/en-[^/]+\.js$/, async route => {
-    await new Promise(resolve => setTimeout(resolve, 600))
+  const englishChunk = /\/en-[^/]+\.js$/
+  let release!: () => void
+  const pendingEnglish = new Promise<void>(resolve => { release = resolve })
+  await page.route(englishChunk, async route => {
+    await pendingEnglish
     await route.continue()
   })
   await page.goto('/')
   await dismissGuide(page)
-  const toggle = page.locator('button.lang-switch:visible').first()
-  await toggle.click()
-  await toggle.click()
-  await page.waitForTimeout(900)
+  const english = page.locator('.lang-option[data-locale="en"]')
+  const chinese = page.locator('.lang-option[data-locale="zh"]')
+  const startsLoading = page.waitForRequest(englishChunk)
+  const finishesLoading = page.waitForResponse(englishChunk)
+  try {
+    await english.click()
+    await startsLoading
+    await expect(chinese).toHaveAttribute('aria-pressed', 'true')
+    await chinese.click()
+  } finally {
+    release()
+  }
+  expect((await finishesLoading).ok()).toBe(true)
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some(entry => /\/en-[^/]+\.js$/.test(entry.name)))
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(chinese).toHaveAttribute('aria-pressed', 'true')
   expect(await page.evaluate(() => localStorage.getItem('fresheye-language'))).toBe('zh')
+  await english.click()
+  await expect(english).toHaveAttribute('aria-pressed', 'true')
 })

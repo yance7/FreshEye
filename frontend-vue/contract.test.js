@@ -187,7 +187,7 @@ test('visual system keeps shared motion, radius, and language switch styles', ()
   const global = file('src/styles/global.css');
   assert.match(global, /--motion-fast/);
   assert.match(global, /--radius-card:\s*14px/);
-  assert.match(global, /\.lang-switch[\s\S]*min-height:\s*44px/);
+  assert.match(global, /\.lang-option\s*\{[^}]*min-height:\s*44px/);
 });
 
 test('About retains technical content and linked references', () => {
