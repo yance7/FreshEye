@@ -1808,28 +1808,6 @@ function closeLowConfidenceModal(): void {
   .hero-desc { margin-bottom: var(--space-1); }
 }
 
-/* ============ 模型切换 ============ */
-.model-switch {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--border);
-}
-.model-opt {
-  padding: 7px 16px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-  transition: color var(--transition), background var(--transition);
-}
-.model-opt.active {
-  background: linear-gradient(135deg, var(--aqua), var(--sea));
-  color: var(--ink);
-  box-shadow: 0 4px 14px rgba(39, 208, 196, 0.3);
-}
-
 /* ============ 上传区 ============ */
 .section-hint { color: var(--muted); font-size: 12px; }
 .upload-zone {
@@ -2259,7 +2237,6 @@ function closeLowConfidenceModal(): void {
   .skeleton-grid { grid-template-columns: 1fr; }
   .skeleton.tall { grid-row: auto; height: 160px; }
   .section-head { flex-direction: column; align-items: flex-start; gap: 8px; }
-  .model-switch { align-self: stretch; justify-content: center; }
   .prob-row { grid-template-columns: 72px 1fr 48px; }
 }
 @media (max-width: 640px) {

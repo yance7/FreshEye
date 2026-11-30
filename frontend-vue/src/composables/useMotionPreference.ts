@@ -16,7 +16,7 @@ function listenToMediaQuery(query: MediaQueryList, listener: MediaListener): () 
   return () => legacyQuery.removeListener?.(listener)
 }
 
-function readMediaQuery(query: string, fallback: boolean): MediaQueryList | null {
+function readMediaQuery(query: string): MediaQueryList | null {
   try {
     return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia(query)
@@ -36,9 +36,9 @@ export function useMotionPreference() {
   const cleanups: Array<() => void> = []
 
   function syncMediaQueries(): void {
-    const reduced = readMediaQuery('(prefers-reduced-motion: reduce)', false)
-    const hover = readMediaQuery('(hover: hover)', true)
-    const coarse = readMediaQuery('(pointer: coarse)', false)
+    const reduced = readMediaQuery('(prefers-reduced-motion: reduce)')
+    const hover = readMediaQuery('(hover: hover)')
+    const coarse = readMediaQuery('(pointer: coarse)')
     reduceMotion.value = reduced?.matches ?? false
     canHover.value = hover?.matches ?? true
     coarsePointer.value = coarse?.matches ?? false
