@@ -583,7 +583,7 @@ section { margin-bottom: var(--space-7); }
   grid-template-columns: repeat(2, 44px);
   flex: none;
   border: 1px solid var(--surface-stroke);
-  border-radius: var(--radius-md);
+  border-radius: 999px;
   background-color: var(--surface-panel);
 }
 .lang-option {
@@ -591,21 +591,20 @@ section { margin-bottom: var(--space-7); }
   place-items: center;
   min-height: 44px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: .8125rem;
   font-weight: 650;
   line-height: 1;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
+.lang-option:first-child { border-radius: 999px 0 0 999px; }
+.lang-option:last-child { border-radius: 0 999px 999px 0; }
 .lang-option[aria-pressed='true'] {
   color: var(--foam);
   font-weight: 800;
-  border-color: var(--surface-stroke);
   background-color: var(--surface-selected);
 }
-.lang-option:focus-visible { border-radius: var(--radius-sm); outline-offset: var(--focus-inset); }
+.lang-option:focus-visible { outline-offset: var(--focus-inset); }
 .lang-option:active { background-color: var(--card-hover); }
 @media (hover: hover) and (pointer: fine) {
   .lang-option[aria-pressed='false']:hover { color: var(--foam); background-color: var(--card-hover); }
