@@ -2148,7 +2148,7 @@ function closeLowConfidenceModal(): void {
 :global(.guide-dialog-panel) {
   width: min(100%, 420px);
 }
-:global(.welcome-dialog-panel) {
+:global(.app-dialog-surface.welcome-dialog-panel) {
   border-color: var(--surface-stroke);
 }
 .guide-modal {

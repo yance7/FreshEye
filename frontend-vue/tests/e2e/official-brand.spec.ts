@@ -27,6 +27,7 @@ for (const scenario of [
       await expect.poll(() => mark.evaluate((img: HTMLImageElement) => img.currentSrc))
         .toMatch(new RegExp(`/assets/fresheye-icon-${scenario.icon}\\.png$`))
       await expect(dialog).toBeInViewport({ ratio: 1 })
+      await expect(dialog).toHaveCSS('border-top-color', 'rgba(141, 243, 230, 0.2)')
       await expect(dismiss).toBeInViewport({ ratio: 1 })
       await expect(dismiss).toBeFocused()
       expect(requests.some(url => url.endsWith(`/assets/fresheye-icon-${scenario.icon}.png`))).toBe(true)
