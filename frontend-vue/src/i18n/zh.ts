@@ -22,6 +22,11 @@ const zh = {
       evidence_label: '项目验证与能力摘要', evidence_mfed: 'V2 · MFED 图像切分测试', evidence_classes: '级视觉分类', evidence_explainable: '模型关注',
       evidence_mfed_value: '99.29%', evidence_classes_value: '3', evidence_explainable_value: 'Grad-CAM'
     },
+    tilt: {
+      enable: '启用倾斜互动', disable: '关闭倾斜互动', cancel: '取消启用',
+      waiting: '请先拿稳手机，等待校准。',
+      unavailable: '当前无法启用倾斜互动，仍可正常检测。'
+    },
     upload: {
       title: '上传鱼眼照片',
       section_hint: '支持点击 · 拖拽 · 粘贴',

@@ -22,6 +22,11 @@ const en = {
       evidence_label: 'Validation & capability snapshot', evidence_mfed: 'V2 · MFED image-split test', evidence_classes: 'visual classes', evidence_explainable: 'model attention',
       evidence_mfed_value: '99.29%', evidence_classes_value: '3', evidence_explainable_value: 'Grad-CAM'
     },
+    tilt: {
+      enable: 'Enable tilt interaction', disable: 'Turn off tilt interaction', cancel: 'Cancel enabling tilt',
+      waiting: 'Hold the phone still to calibrate.',
+      unavailable: 'Tilt interaction is unavailable. You can still assess photos.'
+    },
     upload: {
       title: 'Upload Fish-Eye Image',
       section_hint: 'Click · drag · paste supported',
