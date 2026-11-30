@@ -785,21 +785,18 @@ section { margin-bottom: var(--space-7); }
   border: 0 !important;
 }
 
-/* ============ Toast 通知（右上角细条，不抢主按钮样式） ============ */
+/* ============ Toast 通知（导航下方居中） ============ */
 .toast-container {
   position: fixed;
   top: var(--navbar-anchor-offset);
-  right: max(var(--space-4), env(safe-area-inset-right, 0px));
-  left: auto;
-  transform: none;
+  left: max(var(--space-3), var(--safe-area-left));
+  right: max(var(--space-3), var(--safe-area-right));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-2);
   pointer-events: none;
-  width: max-content;
-  max-width: min(340px, calc(100vw - max(var(--space-4), env(safe-area-inset-left, 0px)) - max(var(--space-4), env(safe-area-inset-right, 0px))));
 }
 .toast {
   --toast-accent: var(--status-error, var(--bad));
@@ -808,7 +805,8 @@ section { margin-bottom: var(--space-7); }
   align-items: center;
   gap: var(--space-2);
   min-height: 44px;
-  max-width: 100%;
+  width: fit-content;
+  max-width: min(340px, 100%);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--abyss);
