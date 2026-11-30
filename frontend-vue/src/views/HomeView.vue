@@ -1285,25 +1285,11 @@ function closeLowConfidenceModal(): void {
     <ModelStatusCard
       :state="modelReadinessState"
       :label="modelReadinessLabel"
-      :model="modelDisplayName(modelVersion)"
+      :model-version="modelVersion"
       :busy="readinessBusy"
+      @select-model="modelVersion = $event"
       @refresh="refreshReadiness"
     />
-
-    <details class="advanced-settings">
-      <summary><span>{{ t('home.model.advanced') }}</span> <span class="advanced-settings-hint">{{ t('home.model.advanced_hint') }}</span></summary>
-      <div class="model-selector">
-        <label class="model-selector-label" for="model-version-select">{{ t('home.model.label') }}</label>
-        <div class="select-field">
-          <select id="model-version-select" v-model="modelVersion" class="select-field__native" :aria-label="t('home.model.label')">
-            <option value="v2">{{ t('home.model.v2') }}</option>
-            <option value="v1">{{ t('home.model.v1') }}</option>
-          </select>
-          <span class="select-field__chevron" aria-hidden="true">⌄</span>
-        </div>
-        <p class="advanced-settings-note">{{ t('home.model.note') }}</p>
-      </div>
-    </details>
 
     <template v-if="!previewUrl">
     <div
@@ -1768,21 +1754,6 @@ function closeLowConfidenceModal(): void {
 
 /* ============ 上传区 ============ */
 .section-hint { color: var(--muted); font-size: 12px; }
-.advanced-settings {
-  margin-bottom: var(--space-4); border: 1px solid rgba(39, 208, 196, 0.16);
-  border-radius: var(--radius-lg); background: rgba(39, 208, 196, 0.035); overflow: hidden;
-}
-.advanced-settings > summary {
-  padding: 11px 14px; color: var(--foam); cursor: pointer; font-size: 13px;
-  font-weight: 700; list-style: none;
-}
-.advanced-settings > summary::-webkit-details-marker { display: none; }
-.advanced-settings > summary::before { content: "＋"; display: inline-block; width: 18px; color: var(--aqua); }
-.advanced-settings[open] > summary::before { content: "−"; }
-.advanced-settings-hint { margin-left: 8px; color: var(--muted); font-weight: 400; }
-.model-selector { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 0 14px 14px; }
-.model-selector-label { color: var(--muted); font-size: 12.5px; }
-.advanced-settings-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .upload-zone {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center;
@@ -2211,8 +2182,6 @@ function closeLowConfidenceModal(): void {
 @media (max-width: 640px) {
   .hero-action-primary { flex-basis: 100%; }
   .hero-action-secondary { flex: 1 1 calc(50% - var(--space-2)); }
-  .advanced-settings > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-  .advanced-settings-hint { margin-left: auto; text-align: right; }
   .hero-evidence-strip { column-gap: var(--space-3); }
   .hero-evidence-item { font-size: 11px; padding-inline: 0; border: 0; }
   .preview-info { gap: 8px 12px; font-size: 11px; }

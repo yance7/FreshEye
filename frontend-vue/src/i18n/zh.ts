@@ -46,7 +46,7 @@ const zh = {
       fallback_help: '也可以使用设备文件选择器上传照片。', fallback: '选择图片',
       flip: '切换镜头', capture: '拍摄', close: '关闭取景器', not_ready: '相机尚未准备好', capture_failed: '拍摄失败，请重试', guide: '将鱼眼对准圆圈中心，保持光线均匀。拍摄会保留完整画面。'
     },
-    model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: '模型版本', advanced: '高级设置', advanced_hint: '默认使用 V2', note: '原评测：V1/V2 在 MFED 为 98.88%/99.29%，在 FFE 为 81.78%/81.18%；MFED 使用图像级切分，个体独立性尚待核验。' },
+    model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: '模型版本', control_label: '检测模型' },
     result: {
       tabs: { overview: '概览', vision: 'AI 视觉分析', inference: '推理记录' },
       confidence: '置信度',

@@ -216,7 +216,6 @@ test('completes the mocked analysis workflow and protects interaction state', as
   await expect(page.getByTestId('guide-dismiss')).toBeVisible()
   await dismissGuide(page)
 
-  await page.locator('.advanced-settings summary').click()
   await page.locator('#model-version-select').selectOption('v1')
   await expect(page.locator('#model-version-select')).toHaveValue('v1')
   await prepareSample(page)
@@ -360,7 +359,6 @@ test('waits for the old service to wake, resends one prepared image and saves on
   await page.goto('/')
   await dismissGuide(page)
   await expect(page.getByTestId('model-readiness')).toContainText('正在启动')
-  await page.locator('.advanced-settings summary').click()
   await page.locator('#model-version-select').selectOption('v1')
   await prepareSample(page)
   await page.locator('.preview-actions .btn').first().click()

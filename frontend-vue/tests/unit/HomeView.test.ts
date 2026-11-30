@@ -238,6 +238,32 @@ describe('HomeView interaction lifecycle', () => {
     expect(wrapper.find('#result-section').exists()).toBe(false)
     expect(wrapper.find('#preview-card').exists()).toBe(true)
   })
+
+  it('ignores a late V2 result after the selected photo has been analyzed with V1', async () => {
+    const late = deferredPrediction()
+    const next = prediction(1, 0.95)
+    next.prediction.model_version = 'v1'
+    apiMocks.callPredictApi.mockReturnValueOnce(late.promise).mockResolvedValueOnce(next)
+    const wrapper = mountHome()
+    await chooseFile(wrapper, testFile('fish.jpg'))
+    await clickAnalyze(wrapper)
+    const upload = apiMocks.callPredictApi.mock.calls[0]![0]
+    const firstSignal = apiMocks.callPredictApi.mock.calls[0]![2] as AbortSignal
+
+    await wrapper.get('#model-version-select').setValue('v1')
+    expect(firstSignal.aborted).toBe(true)
+    expect(wrapper.get('#preview-card').text()).toContain('fish.jpg')
+    await clickAnalyze(wrapper)
+    expect(apiMocks.callPredictApi.mock.calls.map(([file, model]) => [file, model]))
+      .toEqual([[upload, 'v2'], [upload, 'v1']])
+    await settle()
+
+    late.resolve(prediction(0, 0.99))
+    await settle()
+    expect(wrapper.get('.freshness-card').text()).toContain('新鲜')
+    expect(wrapper.get('.freshness-card').text()).not.toContain('高度新鲜')
+    expect(wrapper.findAll('.history-item')).toHaveLength(1)
+  })
   it('shows the selected model availability near upload', async () => {
     apiMocks.checkModelReadiness.mockResolvedValue({ online: true, v1: 'ready', v2: 'unavailable' })
     const wrapper = mountHome()
