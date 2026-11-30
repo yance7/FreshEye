@@ -382,3 +382,142 @@ test('keeps the upload destination and local history disclosure visible before a
   await expect(privacy).toContainText('FreshEye’s Hugging Face inference service')
   await expect(privacy).toContainText('History stays on this device')
 })
+
+test('centers both real operation toasts below the navigation while the preview stays in place', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('fresheye-onboarded', '1'))
+  const predictions = await mockApi(page, { freshness_level: 1, confidence_score: 0.92 })
+  await page.goto('/')
+  await prepareSample(page)
+  const notices = page.locator('.toast:not([inert])')
+  await expect(notices).toHaveText([/开始分析/])
+  expect(predictions).toEqual([])
+  await notices.first().focus()
+  await page.locator('.preview-actions .btn').first().click()
+  await expect(notices).toHaveText([/开始分析/, /模型分数较高，结果仅供参考/])
+  expect(predictions).toEqual(['v2'])
+
+  const announcements = page.locator('[role=status][aria-relevant=additions] > span')
+  await expect(announcements).toHaveText([/开始分析/, /模型分数较高，结果仅供参考/])
+  await expect(page.locator('.toast [role=status]')).toHaveCount(0)
+  const header = page.locator('.navbar')
+  const previewTop = () => page.locator('#preview-card').evaluate(el => el.getBoundingClientRect().top + scrollY)
+  const stationary = await previewTop()
+  let initialToastTops: number[] = []
+  let gapPoints: { x: number; y: number }[] = []
+  for (const floating of [false, true]) {
+    await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), floating ? 340 : 0)
+    if (floating) await expect(header).toHaveClass(/is-scrolled/)
+    else await expect(header).not.toHaveClass(/is-scrolled/)
+    const geometry = await notices.evaluateAll(elements => {
+      const [first, second] = elements.map(el => el.getBoundingClientRect())
+      const nav = document.querySelector('.navbar')!.getBoundingClientRect()
+      return {
+        viewportCenter: document.documentElement.clientWidth / 2,
+        viewportHeight: innerHeight,
+        navBottom: nav.bottom,
+        toasts: [first!, second!].map(box => ({ x: box.x, right: box.right, top: box.top, bottom: box.bottom, width: box.width }))
+      }
+    })
+    const [first, second] = geometry.toasts
+    for (const notice of geometry.toasts) {
+      expect(Math.abs(notice.x + notice.width / 2 - geometry.viewportCenter)).toBeLessThanOrEqual(2)
+      expect(notice.bottom).toBeLessThan(geometry.viewportHeight)
+    }
+    expect(first!.top - geometry.navBottom).toBeGreaterThanOrEqual(12)
+    expect(second!.top - first!.bottom).toBeGreaterThan(0)
+    expect(first!.width).toBeLessThan(second!.width)
+    expect(await previewTop()).toBeCloseTo(stationary, 0)
+    const tops = geometry.toasts.map(item => item.top)
+    if (floating) expect(tops).toEqual(initialToastTops)
+    else initialToastTops = tops
+    gapPoints = [
+      { x: first!.x - 5, y: (first!.top + first!.bottom) / 2 },
+      { x: first!.right + 5, y: (first!.top + first!.bottom) / 2 },
+      { x: geometry.viewportCenter, y: (first!.bottom + second!.top) / 2 }
+    ]
+  }
+  expect(await page.evaluate(points => points.every(({ x, y }) => {
+    const target = document.elementFromPoint(x, y)
+    return target && !target.closest('.toast-container')
+  }), gapPoints)).toBe(true)
+  await page.evaluate(() => {
+    document.addEventListener('click', event => {
+      if (event.target instanceof Element && !event.target.closest('.toast-container')) {
+        document.body.dataset.operationToastGapClicked = 'true'
+      }
+    }, { once: true })
+  })
+  await page.mouse.click(gapPoints[2]!.x, gapPoints[2]!.y)
+  await expect(page.locator('body')).toHaveAttribute('data-operation-toast-gap-clicked', 'true')
+  await notices.last().click()
+  await expect(notices).toHaveCount(1)
+  expect(await previewTop()).toBeCloseTo(stationary, 0)
+})
+
+for (const { width, height, safeArea } of [
+  { width: 320, height: 720, safeArea: false },
+  { width: 375, height: 812, safeArea: false },
+  { width: 844, height: 390, safeArea: true }
+]) {
+  test(`keeps a long error readable and the header usable at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      localStorage.setItem('fresheye-onboarded', '1')
+      localStorage.setItem('fresheye-language', 'en')
+    })
+    await mockApi(page, { freshness_level: 1, confidence_score: 0.92 })
+    await page.goto('/')
+    if (safeArea) {
+      await page.addStyleTag({ content: ':root { --safe-area-left: 44px; --safe-area-right: 17px; --safe-area-top: 18px; }' })
+    }
+    const nav = page.locator('.navbar')
+    const english = nav.getByRole('button', { name: 'English' })
+    await expect(english).toHaveAttribute('aria-pressed', 'true')
+    await page.evaluate(() => window.scrollTo({ top: 260, behavior: 'instant' }))
+    await expect(nav).toHaveClass(/is-scrolled/)
+    await english.focus()
+    await page.locator('input[type=file]').first().setInputFiles({
+      name: 'phone-photo.heic', mimeType: 'image/heic', buffer: Buffer.from('HEIC fixture')
+    })
+    const toast = page.locator('.toast')
+    await expect(toast).toContainText('HEIC/HEIF files are not supported. Convert to JPEG or use the in-app camera.')
+    await expect(english).toBeFocused()
+    const box = await toast.evaluate(el => {
+      const notice = el.getBoundingClientRect()
+      const text = el.querySelector('.toast-message')!
+      const lineHeight = parseFloat(getComputedStyle(text).lineHeight)
+      const mark = el.querySelector('.toast-mark')!.getBoundingClientRect()
+      const close = el.querySelector('.toast-dismiss')!.getBoundingClientRect()
+      return {
+        left: notice.left, right: notice.right, bottom: notice.bottom,
+        gap: notice.top - document.querySelector('.navbar')!.getBoundingClientRect().bottom,
+        visualWidth: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        lines: Math.round(text.getBoundingClientRect().height / lineHeight),
+        iconsInside: [mark, close].every(box => box.width > 0 && box.left >= notice.left && box.right <= notice.right
+          && box.top >= notice.top && box.bottom <= notice.bottom)
+      }
+    })
+    const left = safeArea ? 44 : 12
+    const right = box.visualWidth - (safeArea ? 17 : 12)
+    expect(Math.abs((box.left + box.right) / 2 - (left + right) / 2)).toBeLessThanOrEqual(2)
+    expect(box.left).toBeGreaterThanOrEqual(left)
+    expect(box.right).toBeLessThanOrEqual(right)
+    expect(box.bottom).toBeLessThanOrEqual(height)
+    expect(box.gap).toBeGreaterThanOrEqual(12)
+    expect(box.lines).toBeGreaterThan(1)
+    expect(box.iconsInside).toBe(true)
+    expect(box.documentWidth).toBe(box.visualWidth)
+
+    await nav.getByRole('button', { name: '中文' }).click()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    const toggle = nav.locator('.nav-toggle')
+    await toggle.click()
+    await expect(page.locator('#navOverlay')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(toggle).toBeFocused()
+  })
+}
