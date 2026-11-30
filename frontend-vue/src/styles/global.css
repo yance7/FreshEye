@@ -577,37 +577,40 @@ section { margin-bottom: var(--space-7); }
 
 /* 语言切换按钮 */
 .lang-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 88px;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 44px);
+  flex: none;
+  border: 1px solid var(--surface-stroke);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-panel);
+}
+.lang-option {
+  display: grid;
+  place-items: center;
   min-height: 44px;
-  height: 44px;
-  padding: 4px;
-  border-radius: 999px;
-  border: 1px solid rgba(39, 208, 196, 0.35);
-  background: rgba(3, 29, 52, 0.72);
-  color: var(--aqua);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 4px 14px rgba(2, 10, 22, 0.24);
-  transition: transform var(--transition), border-color var(--transition), background var(--transition), box-shadow var(--transition);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 650;
+  line-height: 1;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
-.lang-switch:hover {
-  transform: translateY(-1px);
-  border-color: var(--aqua);
-  background: rgba(5, 43, 70, 0.9);
-  box-shadow: 0 7px 20px rgba(39, 208, 196, 0.2);
+.lang-option[aria-pressed='true'] {
+  color: var(--foam);
+  font-weight: 800;
+  border-color: var(--surface-stroke);
+  background-color: var(--surface-selected);
 }
-.lang-switch:active { transform: scale(0.96); }
-.lang-switch:focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
-.lang-option { display:inline-flex; align-items:center; justify-content:center; min-width:34px; min-height:34px; padding:0 8px; border-radius:999px; color:var(--muted); transition:background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast); }
-.lang-option.active { color:var(--ink); background:var(--aqua); box-shadow:0 3px 10px rgba(39,208,196,.3); transform:translateY(-.5px); }
-.lang-divider { color:rgba(234,246,251,.42); user-select:none; font-weight:500; }
+.lang-option:focus-visible { border-radius: var(--radius-sm); outline-offset: var(--focus-inset); }
+.lang-option:active { background-color: var(--card-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .lang-option[aria-pressed='false']:hover { color: var(--foam); background-color: var(--card-hover); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lang-option { transition: none; }
+}
 
 /* ============ 深色原生选择控件 ============ */
 .select-field { position: relative; min-width: 0; }
@@ -1139,7 +1142,6 @@ footer.competition-footer::before {
   .back-to-top { width: 44px; height: 44px; font-size: 16px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-width: 640px) {
-  .lang-switch { height: 44px; min-height: 44px; min-width: 88px; }
   .action-row > * { flex: 1 1 100%; width: 100%; }
   footer.competition-footer { padding: var(--space-5) var(--space-4) var(--space-4); text-align: center; }
   .footer-grid {

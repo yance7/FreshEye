@@ -47,7 +47,6 @@ function readStoredLocale(): Locale {
 
 /** 全局共享的当前语言（模块级单例，所有组件共享同一份状态） */
 const locale: Ref<Locale> = ref(readStoredLocale())
-let requestedLocale: Locale = locale.value
 let localeRequestId = 0
 
 /** 当前语言对应的语言包 */
@@ -75,7 +74,6 @@ export async function prepareLocale(): Promise<void> {
       await loadEnglishMessages()
     } catch {
       locale.value = 'zh'
-      requestedLocale = 'zh'
     }
   }
   persistLocale(locale.value)
@@ -83,24 +81,19 @@ export async function prepareLocale(): Promise<void> {
 
 /** 设置当前语言并持久化；语言包加载失败时保留当前可用语言。 */
 async function setLocale(lang: Locale): Promise<void> {
-  requestedLocale = lang
+  // Selecting the current language still supersedes a pending language download.
   const requestId = ++localeRequestId
+  if (lang === locale.value) return
   if (lang === 'en') {
     try {
       await loadEnglishMessages()
     } catch {
-      if (requestId === localeRequestId) requestedLocale = locale.value
       return
     }
   }
   if (requestId !== localeRequestId) return
   locale.value = lang
   persistLocale(lang)
-}
-
-/** 切换中英文 */
-function toggleLocale(): Promise<void> {
-  return setLocale(requestedLocale === 'zh' ? 'en' : 'zh')
 }
 
 /**
@@ -143,19 +136,18 @@ export interface I18nContext {
   t: (key: string) => string
   tm: <T = unknown>(key: string) => T
   setLocale: (lang: Locale) => Promise<void>
-  toggleLocale: () => Promise<void>
 }
 
 export const I18N_KEY = Symbol('fresheye-i18n')
 
 /** 在应用根组件 setup 中调用，向全局注入 i18n 上下文 */
 export function provideI18n(app: App): void {
-  app.provide(I18N_KEY, { locale, t, tm, setLocale, toggleLocale })
+  app.provide(I18N_KEY, { locale, t, tm, setLocale })
 }
 
 /** 在任意组件中获取 i18n 上下文（优先注入，回退到模块单例） */
 export function useI18n(): I18nContext {
   const injected = inject<I18nContext>(I18N_KEY, null as unknown as I18nContext)
   if (injected) return injected
-  return { locale, t, tm, setLocale, toggleLocale }
+  return { locale, t, tm, setLocale }
 }

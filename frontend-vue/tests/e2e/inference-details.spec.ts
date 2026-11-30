@@ -78,7 +78,7 @@ test('three result tabs use stable links and retain the selected tab across lang
   await page.keyboard.press('Home')
   await expect(overview).toBeFocused()
   await inference.click()
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="zh"]').click()
 
   const zhTabs = page.getByRole('tablist', { name: '分析报告' }).getByRole('tab')
   await expect(zhTabs).toHaveText(['概览', 'AI 视觉分析', '推理记录'])
@@ -205,7 +205,7 @@ test('the guide names all three result views in both languages', async ({ page }
   await page.goto('/guide.html')
   const steps = page.locator('.step-card')
   await expect(steps.filter({ hasText: '查看分析报告' })).toContainText('在推理记录查看本次调用信息')
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   const resultStep = steps.filter({ hasText: 'View Analysis Report' })
   await expect(resultStep).toContainText('Overview')
   await expect(resultStep).toContainText('AI Vision')

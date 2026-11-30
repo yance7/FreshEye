@@ -10,10 +10,13 @@ for (const width of [375, 1440, 1920]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/guide.html')
     const header = page.locator('.navbar')
-    const language = header.locator('.lang-switch')
+    const language = header.locator('.lang-option[data-locale="zh"]')
     await expect(header).not.toHaveClass(/is-scrolled/)
     await language.focus()
-    await page.evaluate(() => { (document.querySelector('.lang-switch') as HTMLElement & { original?: boolean }).original = true; window.scrollTo(0, 100) })
+    await language.evaluate(node => {
+      (node as HTMLElement & { original?: boolean }).original = true
+      window.scrollTo(0, 100)
+    })
     await expect(header).toHaveClass(/is-scrolled/)
     await expect(language).toBeFocused()
     expect(await language.evaluate((node: HTMLElement & { original?: boolean }) => node.original)).toBe(true)

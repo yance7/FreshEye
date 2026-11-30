@@ -43,8 +43,8 @@ test('hero actions remain readable and usable in both languages across mobile wi
         expect(await action.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-      if (language === 'zh-CN') await page.locator('.navbar .lang-switch').click()
+      if (language === 'zh-CN') await page.locator('.lang-option[data-locale="en"]').click()
     }
-    await page.locator('.navbar .lang-switch').click()
+    await page.locator('.lang-option[data-locale="zh"]').click()
   }
 })

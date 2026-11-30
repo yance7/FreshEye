@@ -46,7 +46,7 @@ test('groups by local calendar day and searches old IDs, labels, languages and d
   await expect(headings).toHaveText(['Today'])
   await search.fill('高度新鲜')
   await expect(rows).toHaveCount(1)
-  await page.locator('button.lang-switch:visible').first().click()
+  await page.locator('.lang-option[data-locale="zh"]').click()
   await expect(search).toHaveValue('高度新鲜')
   await expect(rows.first()).toContainText('高度新鲜')
   await search.fill('NOT FRESH')

@@ -40,7 +40,7 @@ test('wide About keeps the ordered directory sticky and follows reading position
   await expect(page.locator('#model-card h2')).toBeFocused()
   await expectAlignedFragment(page, 'model-card')
 
-  await page.locator('.navbar .lang-switch').click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   const english = page.getByRole('navigation', { name: 'On this page' })
   await expect(english.getByRole('link').first()).toHaveText('Overview')
   await expect(english.locator('[aria-current="location"]')).toHaveAttribute('href', '#model-card')

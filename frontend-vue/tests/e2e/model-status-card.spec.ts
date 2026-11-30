@@ -42,7 +42,7 @@ test('status card switches model readiness and deduplicates refresh while keepin
   const box = await refresh.boundingBox()
   expect(box?.width).toBeGreaterThanOrEqual(44)
   expect(box?.height).toBeGreaterThanOrEqual(44)
-  await page.locator('.navbar .lang-switch').click()
+  await page.locator('.lang-option[data-locale="en"]').click()
   await expect(card.getByRole('status')).toContainText('Model ready')
 })
 
