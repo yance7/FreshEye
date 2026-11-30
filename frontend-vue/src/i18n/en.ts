@@ -46,7 +46,7 @@ const en = {
       fallback_help: 'You can also choose an image from this device.', fallback: 'Choose image',
       flip: 'Flip camera', capture: 'Capture', close: 'Close viewfinder', not_ready: 'Camera is not ready', capture_failed: 'Capture failed. Please retry', guide: 'Center the fish eye in the circle and use even light. Capture includes the full frame.'
     },
-    model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: 'Model version', advanced: 'Advanced settings', advanced_hint: 'V2 is the default', note: 'Original results: V1/V2 scored 98.88%/99.29% on MFED and 81.78%/81.18% on FFE. MFED used image-level splits; independence by fish remains unverified.' },
+    model: { v2: 'FishFreshNetV2', v1: 'FishFreshNetV1', label: 'Model version', control_label: 'Detection model' },
     result: {
       tabs: { overview: 'Overview', vision: 'AI Vision', inference: 'Inference Details' },
       confidence: 'Confidence',

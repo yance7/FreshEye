@@ -222,9 +222,9 @@ test('English PDF reports reserve a compact single-page layout', () => {
 });
 
 test('select controls use a dark native skin and readable options', () => {
-  const home = file('src/views/HomeView.vue');
+  const models = file('src/components/ModelStatusCard.vue');
   const global = file('src/styles/global.css');
-  assert.match(home, /class="select-field"/);
+  assert.match(models, /class="select-field"/);
   assert.match(global, /color-scheme:\s*dark/);
   assert.match(global, /select-field__native/);
   assert.match(global, /option\s*\{/);

@@ -109,12 +109,14 @@ export function useApi() {
         }
         return UNKNOWN_READINESS
       }
-      const data = asRecord(await res.json())
-      if (!Object.keys(data).length) return UNKNOWN_READINESS
+      const payload: unknown = await res.json()
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return UNKNOWN_READINESS
+      const data = asRecord(payload)
       const models = asRecord(data.models)
       const modelStatus = (name: 'v1' | 'v2'): ModelReadiness => {
         const status = asRecord(models[name]).status
         if (status === 'ready' || status === 'on_demand' || status === 'loading' || status === 'unavailable') return status
+        // Old health responses only report whether each specific model is loaded.
         const legacy = data[`${name}_loaded`]
         return legacy === true ? 'ready' : legacy === false ? 'unavailable' : 'unknown'
       }
