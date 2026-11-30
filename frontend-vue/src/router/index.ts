@@ -7,6 +7,7 @@ import { photoExampleFromHash } from '@/utils/photoExample'
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
+    alias: '/index.html',
     name: 'home',
     component: HomeView,
     meta: { titleKey: 'home', metaKey: 'home', canonicalPath: '/' }

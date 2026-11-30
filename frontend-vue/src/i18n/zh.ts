@@ -250,6 +250,8 @@ const zh = {
       download: '下载报告 HTML',
       close: '关闭',
       no_image: '暂无可用图片',
+      preparing: '正在准备报告…',
+      prepare_error: '报告未能生成。请刷新页面后重试。',
       popup_error: '请允许弹窗以导出 PDF'
     }
   },

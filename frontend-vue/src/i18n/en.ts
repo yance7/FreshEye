@@ -250,6 +250,8 @@ const en = {
       download: 'Download HTML',
       close: 'Close',
       no_image: 'No image available',
+      preparing: 'Preparing your report…',
+      prepare_error: 'Could not prepare the report. Reload the page and try again.',
       popup_error: 'Allow popups to export PDF'
     }
   },

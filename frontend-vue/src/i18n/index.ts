@@ -73,7 +73,10 @@ export async function prepareLocale(): Promise<void> {
     try {
       await loadEnglishMessages()
     } catch {
+      // Use Chinese for this visit; the next visit can retry the saved English preference.
       locale.value = 'zh'
+      syncDocumentLocale('zh')
+      return
     }
   }
   persistLocale(locale.value)
@@ -83,7 +86,10 @@ export async function prepareLocale(): Promise<void> {
 async function setLocale(lang: Locale): Promise<void> {
   // Selecting the current language still supersedes a pending language download.
   const requestId = ++localeRequestId
-  if (lang === locale.value) return
+  if (lang === locale.value) {
+    persistLocale(lang)
+    return
+  }
   if (lang === 'en') {
     try {
       await loadEnglishMessages()
