@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
 
 const viewports = [
   { width: 320, height: 568 },
@@ -170,4 +171,28 @@ test('keeps the guide centered and the camera controls clickable above a mobile 
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.locator('.preview-info')).toContainText('540 × 960')
   }
+})
+
+test('keeps photo selection available after camera permission is denied in landscape', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Fixture: denied', 'NotAllowedError') }
+  })
+  await page.goto('/')
+  await dismissGuide(page)
+  const camera = page.locator('.upload-cta.alt')
+  await camera.click()
+  const fallback = page.getByTestId('camera-fallback')
+  await expect(fallback).toBeInViewport({ ratio: 1 })
+  const close = page.locator('.camera-dialog-head .icon-btn')
+  await expect(close).toBeInViewport({ ratio: 1 })
+  await close.click()
+  await expect(camera).toBeFocused()
+  await camera.click()
+  const chooser = page.waitForEvent('filechooser')
+  await fallback.click()
+  await (await chooser).setFiles(resolve('public/assets/samples/fresh.webp'))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('#preview-card')).toBeVisible()
+  await expect(page.locator('.preview-actions .btn').first()).toBeEnabled()
 })

@@ -113,3 +113,46 @@ test('keeps the guide trigger available after an in-flight prediction finishes',
   await expect(photoDialog).toBeHidden()
   await expect(trigger).toBeFocused()
 })
+
+test('fits a short landscape photo panel and lets its trigger be tapped during closing', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.addInitScript(() => {
+    localStorage.setItem('fresheye-onboarded', '1')
+    localStorage.setItem('fresheye-language', 'en')
+  })
+  await page.route('**/health*', route => route.fulfill({ json: { v2_loaded: true } }))
+  await page.goto('/')
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'landscape-blur.png', mimeType: 'image/png', buffer: await warningImage(page, 'blur')
+  })
+  const trigger = page.getByRole('button', { name: /View photo example/ })
+  await trigger.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Photo examples' })
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('.app-dialog-enter-active')).toHaveCount(0)
+  await expect.poll(() => dialog.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(600)
+  await page.screenshot({ path: testInfo.outputPath('844-en-photo-panel.png') })
+  const fit = await dialog.evaluate(el => {
+    const bounds = el.getBoundingClientRect()
+    return { top: bounds.top, bottom: bounds.bottom, height: innerHeight }
+  })
+  expect.soft(fit.top).toBeGreaterThanOrEqual(15)
+  expect.soft(fit.bottom).toBeLessThanOrEqual(fit.height - 15)
+  const closing = await trigger.evaluate(async el => {
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await new Promise(requestAnimationFrame)
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+    return { hitsTrigger: el.contains(hit), fading: !!document.querySelector('.app-dialog-leave-active'), hit: hit?.outerHTML.slice(0, 160), x, y }
+  })
+  expect.soft(closing).toMatchObject({ hitsTrigger: true, fading: true })
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(page.locator('#preview-card')).toBeVisible()
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('')
+})

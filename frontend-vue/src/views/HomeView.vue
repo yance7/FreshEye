@@ -113,6 +113,7 @@ const activeTab = ref<ResultTab>('overview')
 // ============ 历史记录 ============
 const searchQuery = ref('')
 const historySearch = ref<HTMLInputElement | null>(null)
+const historyViewportInset = ref(0)
 const historyHeading = ref<HTMLElement | null>(null)
 const historyClearCancel = ref<HTMLButtonElement | null>(null)
 const historyUndo = ref<HTMLButtonElement | null>(null)
@@ -410,7 +411,7 @@ function onPaste(e: ClipboardEvent): void {
 function openQualityExample(warning: ImageQualityWarning, event: MouseEvent): void {
   const mode = qualityExampleModes[warning]
   if (!mode || analyzing.value) return
-  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
   photoExampleMode.value = mode
 }
 
@@ -424,7 +425,8 @@ function onCameraFallback(): void {
   cameraInput.value?.click()
 }
 
-function openCamera(): void {
+function openCamera(event: MouseEvent): void {
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
   cameraModal.value = true
 }
 
@@ -697,6 +699,13 @@ async function onToggleFavorite(id: string, event: MouseEvent): Promise<void> {
   }
 }
 
+function syncHistoryViewportInset(): void {
+  const viewport = window.visualViewport
+  historyViewportInset.value = viewport && window.innerWidth <= 640 && viewport.scale === 1
+    ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+    : 0
+}
+
 function keepHistorySearchVisible(): void {
   const search = historySearch.value
   if (!search || search !== document.activeElement || window.innerWidth > 640) return
@@ -706,15 +715,22 @@ function keepHistorySearchVisible(): void {
     const viewport = window.visualViewport
     const viewportTop = viewport?.offsetTop ?? 0
     const headerBottom = document.querySelector('.navbar')?.getBoundingClientRect().bottom ?? 0
-    const visibleTop = Math.max(viewportTop, headerBottom)
-    const visibleBottom = viewportTop + (viewport?.height ?? window.innerHeight)
+    const viewportHeight = viewport?.height ?? window.innerHeight
+    const visibleTop = Math.max(viewportTop, headerBottom) + 8
+    const visibleBottom = viewportTop + viewportHeight - 8
     const bounds = search.getBoundingClientRect()
-    if (bounds.bottom > visibleBottom) {
-      window.scrollBy({ top: Math.ceil(bounds.bottom - visibleBottom), behavior: 'instant' })
-    } else if (bounds.top < visibleTop) {
-      window.scrollBy({ top: Math.floor(bounds.top - visibleTop), behavior: 'instant' })
-    }
+    const firstMatch = viewportHeight <= 500 ? search.closest('section')?.querySelector('.history-item') : null
+    const wantedBottom = firstMatch?.getBoundingClientRect().bottom ?? bounds.bottom
+    const spaceAbove = Math.floor(bounds.top - visibleTop)
+    // Keep the first match reachable when it fits alongside the focused field.
+    const scroll = Math.min(spaceAbove, Math.max(0, Math.ceil(wantedBottom - visibleBottom)))
+    if (scroll !== 0) window.scrollBy({ top: scroll, behavior: 'instant' })
   })
+}
+
+function onHistoryViewportResize(): void {
+  syncHistoryViewportInset()
+  keepHistorySearchVisible()
 }
 
 // ============ Tab 键盘导航 ============
@@ -1036,7 +1052,8 @@ watch(allowEyeIdle, (allowed) => {
 
 onMounted(() => {
   const resizeTarget = window.visualViewport ?? window
-  resizeTarget.addEventListener('resize', keepHistorySearchVisible, { passive: true })
+  resizeTarget.addEventListener('resize', onHistoryViewportResize, { passive: true })
+  window.visualViewport?.addEventListener('scroll', syncHistoryViewportInset, { passive: true })
   initHistory()
   window.addEventListener('storage', onHistoryStorage)
   // 静默 API 健康检查（预热 HF Spaces）
@@ -1061,7 +1078,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   readinessLifetime.abort()
   const resizeTarget = window.visualViewport ?? window
-  resizeTarget.removeEventListener('resize', keepHistorySearchVisible)
+  resizeTarget.removeEventListener('resize', onHistoryViewportResize)
+  window.visualViewport?.removeEventListener('scroll', syncHistoryViewportInset)
   cancelAnimationFrame(historySearchFrame)
   fileGeneration += 1
   cancelAnalysis()
@@ -1183,7 +1201,7 @@ function closeLowConfidenceModal(): void {
   </AccessibleDialog>
 
   <Teleport to="body">
-    <div v-if="pendingDeletion" class="history-undo">
+    <div v-if="pendingDeletion" class="history-undo" :style="{ '--history-viewport-inset': historyViewportInset + 'px' }">
       <span role="status">{{ t('home.history.deleted') }}</span>
       <button ref="historyUndo" class="btn alt small" type="button" @focus="pauseUndo" @blur="resumeUndo" @click="undoHistoryDeletion">
         {{ t('home.history.undo') }}
@@ -1549,6 +1567,7 @@ function closeLowConfidenceModal(): void {
         :aria-label="t('home.history.search')"
         :placeholder="t('home.history.search_placeholder')"
         @focus="keepHistorySearchVisible"
+        @input="keepHistorySearchVisible"
       />
       <div class="select-field">
         <select v-model="filterType" class="select-field__native" :aria-label="t('home.history.title')">
@@ -1886,6 +1905,11 @@ function closeLowConfidenceModal(): void {
   background: rgba(4, 22, 43, 0.92);
   border: 1px solid rgba(39, 208, 196, 0.45);
 }
+@media (max-width: 480px) {
+  .samples { display: grid; grid-template-columns: repeat(3, minmax(0, 88px)); gap: var(--space-2); }
+  .samples-label { grid-column: 1 / -1; }
+  .sample-thumb { width: 100%; height: auto; aspect-ratio: 1; }
+}
 
 /* ============ 预览卡片 ============ */
 .preview-card { margin-top: var(--space-5); }
@@ -2156,7 +2180,7 @@ function closeLowConfidenceModal(): void {
 .storage-warning { margin: 0 0 var(--space-4); padding: 12px 14px; border: 1px solid rgba(226, 112, 89, .55); border-radius: var(--radius-md); color: var(--foam); background: rgba(133, 43, 39, .22); font-size: 13px; line-height: 1.6; }
 .history-undo {
   position: fixed; z-index: var(--z-toast); inset-inline: var(--space-3);
-  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--space-4));
+  inset-block-end: calc(max(var(--safe-area-bottom), var(--history-viewport-inset)) + var(--space-4));
   max-width: 440px; margin-inline: auto;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
   padding: var(--space-2) var(--space-3);

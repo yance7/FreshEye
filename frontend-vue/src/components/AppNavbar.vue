@@ -43,6 +43,7 @@ function scheduleScrollState(): void {
 
 /** 打开/关闭移动端菜单 */
 async function toggleMenu(open: boolean, restoreFocus = true): Promise<void> {
+  if (menuOpen.value === open) return
   if (open) {
     // WebKit does not always focus a clicked button; the menu was opened by this control.
     lastFocused.value = toggleBtn.value ?? (document.activeElement as HTMLElement | null)
@@ -52,13 +53,17 @@ async function toggleMenu(open: boolean, restoreFocus = true): Promise<void> {
   if (open) {
     document.body.style.overflow = 'hidden'
     await nextTick()
-    focusTarget(overlayFirstLink.value)
+    if (menuOpen.value) focusTarget(overlayFirstLink.value)
   } else {
     document.body.style.overflow = previousBodyOverflow
     const target = restoreFocus ? (lastFocused.value ?? toggleBtn.value) : null
     lastFocused.value = null
     target?.focus({ preventScroll: true })
   }
+}
+
+function makeInert(element: Element): void {
+  element.setAttribute('inert', '')
 }
 
 function onDesktopChange(event: MediaQueryListEvent): void {
@@ -170,23 +175,25 @@ onBeforeUnmount(() => {
   </header>
 
   <!-- 移动端全屏导航遮罩 -->
-  <div
-    v-if="menuOpen"
-    id="navOverlay"
-    class="nav-overlay"
-    :class="{ 'is-scrolled': isScrolled }"
-    role="dialog"
-    aria-modal="true"
-    :aria-label="t('nav.mobile_aria')"
-    @keydown="onOverlayKeydown"
-  >
-    <nav class="nav-overlay-links" :aria-label="t('nav.mobile_aria')">
-      <router-link ref="overlayFirstLink" to="/" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.home') }}</router-link>
-      <router-link to="/guide.html" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.guide') }}</router-link>
-      <router-link to="/fish.html" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.fish') }}</router-link>
-      <router-link to="/about.html" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.about') }}</router-link>
-      <a href="https://github.com/yance7/FreshEye" target="_blank" rel="noopener noreferrer" @click="toggleMenu(false)">{{ t('nav.source') }}</a>
-      <button class="nav-menu-close" type="button" @click="toggleMenu(false)">{{ t('nav.menu_close') }}</button>
-    </nav>
-  </div>
+  <Transition name="nav-menu" @before-leave="makeInert">
+    <div
+      v-if="menuOpen"
+      id="navOverlay"
+      class="nav-overlay"
+      :class="{ 'is-scrolled': isScrolled }"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('nav.mobile_aria')"
+      @keydown="onOverlayKeydown"
+    >
+      <nav class="nav-overlay-links" :aria-label="t('nav.mobile_aria')">
+        <router-link ref="overlayFirstLink" to="/" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.home') }}</router-link>
+        <router-link to="/guide.html" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.guide') }}</router-link>
+        <router-link to="/fish.html" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.fish') }}</router-link>
+        <router-link to="/about.html" exact-active-class="is-current" @click="toggleMenu(false)">{{ t('nav.about') }}</router-link>
+        <a href="https://github.com/yance7/FreshEye" target="_blank" rel="noopener noreferrer" @click="toggleMenu(false)">{{ t('nav.source') }}</a>
+        <button class="nav-menu-close" type="button" @click="toggleMenu(false)">{{ t('nav.menu_close') }}</button>
+      </nav>
+    </div>
+  </Transition>
 </template>
