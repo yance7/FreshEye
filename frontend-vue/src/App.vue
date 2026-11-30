@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 鲜眸 FreshEye · 根组件
-// 深海背景 + 导航栏 + 路由出口（过渡动画）+ 页脚 + Toast + 滚动进度条 + 回到顶部
+// 深海背景 + 导航栏 + 路由出口 + 页脚 + Toast + 滚动进度条 + 回到顶部
 import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DeepBackground from '@/components/DeepBackground.vue'
@@ -15,15 +15,13 @@ const route = useRoute()
 const router = useRouter()
 const { reduceMotion } = useMotionPreference()
 const languageAnnouncement = ref('')
+const headingEntry = ref(false)
 
 const scrollProgress = ref(0)
 const showBackTop = ref(false)
 const progressEl = ref<HTMLElement | null>(null)
-let revealObserver: IntersectionObserver | null = null
-let revealMutations: MutationObserver | null = null
 let removeAfterEach: (() => void) | null = null
 let popstateNavigation = false
-let revealReady = false
 
 function syncDocumentMetadata(): void {
   if (typeof document === 'undefined') return
@@ -95,42 +93,36 @@ function onScroll(): void {
 
 /** 回到顶部 */
 function backToTop(): void {
-  window.scrollTo({ top: 0, behavior: reduceMotion.value ? 'auto' : 'smooth' })
+  window.scrollTo({ top: 0, behavior: reduceMotion.value ? 'instant' : 'smooth' })
 }
 
-/** 只观察异步或路由内容新增的 reveal 节点，避免无关 DOM 变化触发全页扫描。 */
-function observeTree(root: ParentNode): void {
-  const nodes: HTMLElement[] = []
-  if (root instanceof HTMLElement && root.matches('.reveal:not(.revealed)')) nodes.push(root)
-  nodes.push(...Array.from(root.querySelectorAll<HTMLElement>('.reveal:not(.revealed)')))
-  if (!revealObserver) {
-    nodes.forEach((node) => node.classList.add('revealed'))
+// Play once per tab. Restored pages and fragment destinations are visible immediately.
+watch(() => route.name, (name, previousName) => {
+  headingEntry.value = false
+  if (typeof name !== 'string') return
+  try {
+    const key = `fresheye-entered-${name}`
+    if (sessionStorage.getItem(key)) return
+    sessionStorage.setItem(key, '1')
+  } catch {
     return
   }
-  nodes.forEach((node) => revealObserver?.observe(node))
-}
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  const restoring = popstateNavigation || (!previousName && navigation && navigation.type !== 'navigate')
+  headingEntry.value = !route.hash && !restoring && !reduceMotion.value
+}, { immediate: true, flush: 'sync' })
 
-function createRevealObserver(): void {
-  if (revealObserver || reduceMotion.value || !('IntersectionObserver' in window)) return
-  revealObserver = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('revealed')
-        revealObserver?.unobserve(entry.target)
-      }
-    })
-  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' })
-}
+watch(() => route.hash, (hash) => {
+  if (hash) headingEntry.value = false
+})
+watch(reduceMotion, (reduced) => {
+  if (reduced) headingEntry.value = false
+})
 
-function syncRevealObserver(): void {
-  if (!revealReady) return
-  if (reduceMotion.value) {
-    revealObserver?.disconnect()
-    revealObserver = null
-  } else {
-    createRevealObserver()
+function finishHeadingEntry(event: AnimationEvent): void {
+  if (event.animationName === 'heading-rise' && event.target instanceof HTMLHeadingElement) {
+    headingEntry.value = false
   }
-  observeTree(document)
 }
 
 function onPopState(): void {
@@ -146,22 +138,9 @@ function focusMainAfterRoute(keepFocus: boolean): void {
   })
 }
 
-watch(reduceMotion, syncRevealObserver)
-
 onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
-
-  revealReady = true
-  syncRevealObserver()
-  revealMutations = new MutationObserver((mutations) => {
-    mutations.forEach((mutation) => {
-      mutation.addedNodes.forEach((node) => {
-        if (node instanceof Element) observeTree(node)
-      })
-    })
-  })
-  revealMutations.observe(document.body, { childList: true, subtree: true })
 
   window.addEventListener('popstate', onPopState)
   removeAfterEach = router.afterEach((to, from, failure) => {
@@ -173,11 +152,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('popstate', onPopState)
   removeAfterEach?.()
   removeAfterEach = null
-  revealReady = false
-  revealObserver?.disconnect()
-  revealMutations?.disconnect()
-  revealObserver = null
-  revealMutations = null
 })
 </script>
 
@@ -191,12 +165,8 @@ onBeforeUnmount(() => {
   <AppNavbar />
 
   <!-- 主内容区 -->
-  <main id="main-content" tabindex="-1">
-    <router-view v-slot="{ Component }">
-      <transition name="route-fade">
-        <component :is="Component" />
-      </transition>
-    </router-view>
+  <main id="main-content" tabindex="-1" :class="{ 'is-entering': headingEntry }" @animationend="finishHeadingEntry">
+    <router-view />
   </main>
 
   <div class="sr-only" aria-live="polite" aria-atomic="true">{{ languageAnnouncement }}</div>

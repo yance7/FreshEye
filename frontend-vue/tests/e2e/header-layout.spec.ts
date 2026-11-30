@@ -41,6 +41,27 @@ test('desktop header separates the brand, navigation and language control in bot
       expect((box.links.left + box.links.right) / 2 / box.nav.width).toBeGreaterThan(0.40)
       expect((box.links.left + box.links.right) / 2 / box.nav.width).toBeLessThan(0.50)
 
+      await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }))
+      const header = page.locator('.navbar')
+      await expect(header).toHaveClass(/is-scrolled/)
+      await expect.poll(async () => (await header.boundingBox())!.width)
+        .toBeLessThanOrEqual(width >= 1440 ? 1120 : width - 8)
+      const compact = await header.evaluate((node) => {
+        const shell = node.getBoundingClientRect()
+        const control = (name: string) => node.querySelector(name)!.getBoundingClientRect().toJSON()
+        return { shell: shell.toJSON(), brand: control('.brand'), nav: control('.nav-links'), tools: control('.nav-tools'),
+          nowrap: getComputedStyle(node.querySelector('.nav-links')!).whiteSpace, viewport: document.documentElement.clientWidth }
+      })
+      expect(Math.abs(compact.shell.left - (compact.viewport - compact.shell.right))).toBeLessThanOrEqual(1)
+      if (width >= 1440) expect(compact.shell.width).toBeLessThanOrEqual(1120)
+      expect(compact.brand.left - compact.shell.left).toBeCloseTo(compact.shell.right - compact.tools.right, 0)
+      expect(compact.brand.right).toBeLessThan(compact.nav.left)
+      expect(compact.nav.right).toBeLessThan(compact.tools.left)
+      expect(compact.nowrap).toBe('nowrap')
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+      await expect(header).not.toHaveClass(/is-scrolled/)
+      await expect.poll(async () => (await header.boundingBox())!.width).toBeCloseTo(box.viewport, 0)
+
       await links.locator('a[href="/about.html"]').click()
       await expect(links.locator('a[aria-current="page"]')).toHaveAttribute('href', '/about.html')
       expect((await brand.boundingBox())!.x).toBeCloseTo(box.brand.left, 0)

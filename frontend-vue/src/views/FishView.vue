@@ -18,14 +18,14 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
 
 <template>
   <!-- 页头 -->
-  <header class="page-hero reveal">
+  <header class="page-hero">
     <span class="page-hero-eyebrow">{{ t('fish.eyebrow') }}</span>
     <h1 class="page-hero-title">{{ t('fish.title') }}</h1>
     <p class="page-hero-sub">{{ t('fish.subtitle') }}</p>
   </header>
 
   <!-- 鱼眼新鲜度三级分类标准 -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('fish.levels_title') }}</h2>
     </div>
@@ -45,7 +45,7 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
   </section>
 
   <!-- 常见鱼种图鉴 -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('fish.species_title') }}</h2>
     </div>
@@ -59,7 +59,7 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
   </section>
 
   <!-- 鱼眼新鲜度变化参考时序 -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('fish.timeline_title') }}</h2>
     </div>
@@ -76,7 +76,7 @@ const standards = computed<InfoCard[]>(() => tm<InfoCard[]>('fish.standards'))
   </section>
 
   <!-- 国标解读 -->
-  <section class="reveal">
+  <section>
     <div class="section-head">
       <h2 class="section-title">{{ t('fish.standard_title') }}</h2>
     </div>
