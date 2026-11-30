@@ -2,6 +2,47 @@ import { expect, test, type Page } from '@playwright/test'
 
 test.use({ serviceWorkers: 'block' })
 
+for (const scenario of [
+  { language: 'zh', width: 375, height: 812, dpr: 1, icon: 76, action: 'click', title: '欢迎使用鲜眸' },
+  { language: 'en', width: 1440, height: 900, dpr: 2, icon: 192, action: 'Enter', title: 'Welcome to FreshEye' },
+  { language: 'zh', width: 1920, height: 900, dpr: 2, icon: 192, action: 'Escape', title: '欢迎使用鲜眸' }
+] as const) {
+  test.describe(`welcome in ${scenario.language} at ${scenario.width}px`, () => {
+    test.use({ viewport: { width: scenario.width, height: scenario.height }, deviceScaleFactor: scenario.dpr })
+
+    test(`uses an official mark and returns keyboard focus after ${scenario.action}`, async ({ page }) => {
+      const requests: string[] = []
+      page.on('request', request => requests.push(request.url()))
+      if (scenario.language === 'en') await page.addInitScript(() => localStorage.setItem('fresheye-language', 'en'))
+      await page.route('**/health*', route => route.fulfill({ json: { status: 'ok' } }))
+      await page.goto('/')
+
+      const dialog = page.getByRole('dialog', { name: scenario.title })
+      const mark = dialog.locator('img.brand-logo')
+      const dismiss = page.getByTestId('guide-dismiss')
+      await expect(mark).toBeVisible()
+      await expect(mark).toHaveAttribute('alt', '')
+      await expect(mark).toHaveAttribute('width', '60')
+      await expect(mark).toHaveAttribute('height', '60')
+      await expect.poll(() => mark.evaluate((img: HTMLImageElement) => img.currentSrc))
+        .toMatch(new RegExp(`/assets/fresheye-icon-${scenario.icon}\\.png$`))
+      await expect(dialog).toBeInViewport({ ratio: 1 })
+      await expect(dismiss).toBeInViewport({ ratio: 1 })
+      await expect(dismiss).toBeFocused()
+      expect(requests.some(url => url.endsWith(`/assets/fresheye-icon-${scenario.icon}.png`))).toBe(true)
+      expect(requests.some(url => url.endsWith('/fresheye-icon-source.png'))).toBe(false)
+
+      if (scenario.action === 'click') await dismiss.click()
+      else await page.keyboard.press(scenario.action)
+      await expect(dialog).toHaveCount(0)
+      await expect(page.locator('.hero-action-primary')).toBeFocused()
+      await page.reload()
+      await expect(page.locator('#hero-title')).toBeVisible()
+      await expect(dialog).toHaveCount(0)
+    })
+  })
+}
+
 async function imageDetails(page: Page, url: string) {
   const response = await page.request.get(url)
   expect(response.ok()).toBe(true)
