@@ -166,7 +166,8 @@ for (const { name, width, height, exif } of [
 test.describe('touch comparison', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, reducedMotion: 'reduce' })
 
-  test('taps and horizontal drag adjust the split while vertical swipes scroll', async ({ page, context }) => {
+  test('taps and horizontal drag adjust the split while vertical swipes scroll', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Trusted synthetic swipes and touch cancel use Chromium CDP')
     await openHome(page)
     await analyze(page, await landmarkImage(page, 650, 340), await landmarkImage(page, 224, 224, true))
     const slider = page.getByRole('slider', { name: 'Heatmap visibility' })
@@ -191,6 +192,20 @@ test.describe('touch comparison', () => {
     await send('touchEnd', [])
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialY + 25)
     await expect(slider).toHaveAttribute('aria-valuenow', '78')
+
+    await slider.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const cancelBox = (await slider.boundingBox())!
+    const cancelPoint = (x: number) => ({
+      x: Math.round(cancelBox.x + cancelBox.width * x), y: Math.round(cancelBox.y + cancelBox.height * 0.5)
+    })
+    await send('touchStart', [cancelPoint(0.50)])
+    await send('touchMove', [cancelPoint(0.80)])
+    await expect(slider).toHaveAttribute('aria-valuenow', '80')
+    await send('touchCancel', [])
+    await expect(slider).toHaveAttribute('aria-valuenow', '80')
+    const next = cancelPoint(0.40)
+    await page.touchscreen.tap(next.x, next.y)
+    await expect(slider).toHaveAttribute('aria-valuenow', '40')
 
     await page.setViewportSize({ width: 320, height: 700 })
     await slider.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }))

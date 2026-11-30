@@ -6,6 +6,7 @@ const weights = '1234567890abcdef'.repeat(4)
 
 const flows = [
   { viewport: { width: 375, height: 812 }, dpr: 1, touch: true, language: 'zh', vision: 'AI 视觉分析', inference: '推理记录', grade: '新鲜' },
+  { viewport: { width: 390, height: 844 }, dpr: 1, touch: true, language: 'en', vision: 'AI Vision', inference: 'Inference Details', grade: 'Fresh' },
   { viewport: { width: 1440, height: 900 }, dpr: 1, touch: false, language: 'en', vision: 'AI Vision', inference: 'Inference Details', grade: 'Fresh' },
   // The CSS viewport and device scale of a 1440×900 display at 200% browser zoom.
   { viewport: { width: 720, height: 450 }, dpr: 2, touch: false, language: 'en', vision: 'AI Vision', inference: 'Inference Details', grade: 'Fresh' }

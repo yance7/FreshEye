@@ -57,7 +57,7 @@ function unlockBody(): void {
 function restoreFocus(): void {
   const target = focusedBeforeOpen
   focusedBeforeOpen = null
-  if (target?.isConnected) target.focus()
+  if (target?.isConnected) target.focus({ preventScroll: true })
 }
 
 async function activate(): Promise<void> {
@@ -113,6 +113,10 @@ function onBackdropClick(event: MouseEvent): void {
   if (props.open && props.closeOnBackdrop && event.target === event.currentTarget) emit('close', 'backdrop')
 }
 
+function makeInert(element: Element): void {
+  element.setAttribute('inert', '')
+}
+
 watch(() => props.open, (isOpen) => {
   if (isOpen) void activate()
   else deactivate()
@@ -123,7 +127,7 @@ onBeforeUnmount(deactivate)
 
 <template>
   <Teleport to="body">
-    <Transition name="app-dialog">
+    <Transition name="app-dialog" @before-leave="makeInert">
       <div v-if="open" class="app-dialog-overlay" @click="onBackdropClick">
         <div
           ref="dialogRef"
